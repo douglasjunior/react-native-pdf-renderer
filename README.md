@@ -335,6 +335,10 @@ Because Android renders PDF pages as full bitmap images via `android.graphics.pd
 > [!TIP]
 > If text selection or interactive document links are critical for your use case, we recommend adding an action button to open the PDF in the platform's external system viewer.
 
+### Password-Protected PDFs
+
+PDFs that require a password to open are not supported. On both platforms they trigger `onError` instead of rendering. PDFs protected only by an owner password (e.g. restricted editing or printing) open normally.
+
 ### Size Measuring
 
 `PdfRendererView` has `flex: 1` applied by default. Ensure that parent containers either have `flex: 1` or explicitly defined dimensions (`width` and `height`).

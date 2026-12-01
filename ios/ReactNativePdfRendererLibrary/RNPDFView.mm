@@ -149,6 +149,28 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
     }];
 }
 
+// A password-protected PDF opens as a non-nil PDFDocument with pages, but renders blank until unlocked.
+// Only `isLocked` is checked: owner-password-only PDFs are encrypted but open and render normally.
++(BOOL) isRenderableDocument:(PDFDocument*) document {
+    return document != nil && !document.isLocked && document.pageCount > 0;
+}
+
+-(void) failDocumentLoad:(NSUInteger) documentLoad {
+    _loadingPageCount = 0;
+    _waitingForDocumentLayout = NO;
+    _initialPage = nil;
+    _pendingScrollIndex = nil;
+    _pendingScrollSource = nil;
+    self.document = nil;
+    [self dispatchScaleChange];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (documentLoad != self->_documentLoad) {
+            return;
+        }
+        [NSNotificationCenter.defaultCenter postNotificationName:RNPDFViewErrorNotification object:self];
+    });
+}
+
 -(void) setParams:(NSDictionary*) params {
     _scaleReady = NO;
     NSString *source = [params objectForKey:@"source"];
@@ -178,6 +200,10 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
         
         NSURL *url = [NSURL URLWithString:source];
         PDFDocument *pdfDocument = [[PDFDocument alloc] initWithURL:url];
+        if (![RNPDFView isRenderableDocument:pdfDocument]) {
+            [self failDocumentLoad:documentLoad];
+            return;
+        }
         _loadingPageCount = pdfDocument.pageCount;
         NSInteger initialPageIndex = [[params objectForKey:@"initialPageIndex"] integerValue];
         PDFPage *initialPage = !singlePage && initialPageIndex > 0 && (NSUInteger)initialPageIndex < _loadingPageCount
@@ -194,10 +220,6 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
         
         dispatch_async(dispatch_get_main_queue(), ^{
             if (documentLoad != self->_documentLoad) {
-                return;
-            }
-            if (pdfDocument == nil || pdfDocument.pageCount == 0) {
-                [NSNotificationCenter.defaultCenter postNotificationName:RNPDFViewErrorNotification object:self];
                 return;
             }
             self.document = pdfDocument;
@@ -233,7 +255,7 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
             self->_pendingScrollIndex = nil;
             self->_pendingScrollSource = nil;
           }
-          if (pdfDocument == nil || self.document != pdfDocument) {
+          if (self.document != pdfDocument) {
             return;
           }
           [self layoutIfNeeded];
