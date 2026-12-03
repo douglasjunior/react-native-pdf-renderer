@@ -89,8 +89,11 @@ using namespace facebook::react;
         return;
     }
     
+    RNPdfRendererViewEventEmitter::OnError result = RNPdfRendererViewEventEmitter::OnError{};
+    result.reason = std::string([notification.userInfo[@"reason"] UTF8String] ?: "invalid");
+    
     if (_eventEmitter) {
-        self.eventEmitter.onError({});
+        self.eventEmitter.onError(result);
     }
 }
 
