@@ -65,9 +65,10 @@ BOOL observerAdded = NO;
     }
     
     RNPDFView *view = notification.object;
+    NSString *reason = notification.userInfo[@"reason"] ?: @"invalid";
     
     dispatch_async(dispatch_get_main_queue(), ^{
-        view.onRnPdfError(@{});
+        view.onRnPdfError(@{ @"reason": reason });
     });
 }
 

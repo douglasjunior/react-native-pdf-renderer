@@ -116,9 +116,15 @@ export type PdfRendererViewPropsType = {
    */
   onScaleChange?: (scale: number) => void;
   /**
-   * Invoked when an error occurs.
+   * Invoked when the PDF fails to load.
+   *
+   * `reason` tells why:
+   * - `'password'`: the file requires a password to open (not supported).
+   * - `'invalid'`: the file is missing, unreadable, corrupted or not a PDF.
+   *
+   * @param event error details
    */
-  onError?: () => void;
+  onError?: (event: PdfRendererViewErrorEventType) => void;
 };
 
 export type PdfRendererViewRefType = {
@@ -140,6 +146,10 @@ export type PdfRendererViewRefType = {
 type OnPageChangeEventType = {
   position: number;
   total: number;
+};
+
+export type PdfRendererViewErrorEventType = {
+  reason: 'password' | 'invalid';
 };
 
 type OnScaleChangeEventType = {
@@ -229,16 +239,22 @@ const PdfRendererView = (
     [onScaleChange],
   );
 
-  const handleError = useCallback((event: NativeSyntheticEvent<{}>) => {
-    if (!onError && __DEV__) {
-      console.warn(
-        'react-native-pdf-renderer: An error occurred while rendering the PDF.',
-        event.nativeEvent
-      );
-      return;
-    }
-    onError?.();
-  }, [onError]);
+  const handleError = useCallback(
+    (event: NativeSyntheticEvent<{ reason?: string }>) => {
+      if (!onError && __DEV__) {
+        console.warn(
+          'react-native-pdf-renderer: An error occurred while rendering the PDF.',
+          event.nativeEvent
+        );
+        return;
+      }
+      onError?.({
+        reason:
+          event.nativeEvent?.reason === 'password' ? 'password' : 'invalid',
+      });
+    },
+    [onError],
+  );
 
   const params: NativeParams = useMemo(
     () => ({

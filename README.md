@@ -164,8 +164,8 @@ const App = () => {
         onPageChange={(current, total) => {
           console.log(`Current page: ${current + 1} / ${total}`);
         }}
-        onError={() => {
-          console.warn('Failed to load PDF');
+        onError={({ reason }) => {
+          console.warn(`Failed to load PDF (${reason})`);
         }}
       />
     </SafeAreaView>
@@ -287,7 +287,7 @@ For a comprehensive real-world example featuring scale indicators, full-screen t
 | `singlePage` | `boolean` | `false` | Renders only the first page without scrolling. Ideal for displaying document thumbnails. |
 | `onPageChange` | `(current: number, total: number) => void` | — | Callback invoked when the user scrolls between pages. `current` is zero-indexed. |
 | `onScaleChange` | `(scale: number) => void` | — | Invoked when the zoom scale changes: continuously during pinch gestures and on double-tap zoom on both platforms. On iOS, zoom animations can also report intermediate values; on Android, double-tap zoom reports the final value at once. `1` is the unzoomed baseline: fit-to-width in multi-page mode and fit-to-center in single-page mode on Android, or the fitted size provided by PDFKit on iOS. The value never exceeds `maxZoom`. |
-| `onError` | `() => void` | — | Callback invoked when an error occurs while rendering the PDF. |
+| `onError` | `(event: { reason: 'password' \| 'invalid' }) => void` | — | Callback invoked when the PDF fails to load. `reason` is `'password'` when the file requires a password to open, and `'invalid'` for any other failure (missing, unreadable or corrupted file). |
 | `style` | `StyleProp<ViewStyle>` | — | Styles applied to the native view container. *(Note: border radius is not directly supported; see [Limitations](#border-radius)).* |
 | `testID` | `string` | — | Optional identifier used to locate this view in automated end-to-end testing. |
 
@@ -337,7 +337,7 @@ Because Android renders PDF pages as full bitmap images via `android.graphics.pd
 
 ### Password-Protected PDFs
 
-PDFs that require a password to open are not supported. On both platforms they trigger `onError` instead of rendering. PDFs protected only by an owner password (e.g. restricted editing or printing) open normally.
+PDFs that require a password to open are not supported. On both platforms they trigger `onError` with `reason: 'password'` instead of rendering. PDFs protected only by an owner password (e.g. restricted editing or printing) open normally.
 
 ### Size Measuring
 

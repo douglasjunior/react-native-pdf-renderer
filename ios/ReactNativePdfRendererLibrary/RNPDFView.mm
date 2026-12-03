@@ -155,7 +155,7 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
     return document != nil && !document.isLocked && document.pageCount > 0;
 }
 
--(void) failDocumentLoad:(NSUInteger) documentLoad {
+-(void) failDocumentLoad:(NSUInteger) documentLoad reason:(NSString*) reason {
     _loadingPageCount = 0;
     _waitingForDocumentLayout = NO;
     _initialPage = nil;
@@ -167,7 +167,9 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
         if (documentLoad != self->_documentLoad) {
             return;
         }
-        [NSNotificationCenter.defaultCenter postNotificationName:RNPDFViewErrorNotification object:self];
+        [NSNotificationCenter.defaultCenter postNotificationName:RNPDFViewErrorNotification object:self userInfo:@{
+            @"reason": reason,
+        }];
     });
 }
 
@@ -201,7 +203,7 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
         NSURL *url = [NSURL URLWithString:source];
         PDFDocument *pdfDocument = [[PDFDocument alloc] initWithURL:url];
         if (![RNPDFView isRenderableDocument:pdfDocument]) {
-            [self failDocumentLoad:documentLoad];
+            [self failDocumentLoad:documentLoad reason:pdfDocument.isLocked ? @"password" : @"invalid"];
             return;
         }
         _loadingPageCount = pdfDocument.pageCount;

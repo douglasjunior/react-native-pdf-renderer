@@ -68,7 +68,7 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
 
     @ReactProp(name = "params")
     public void setParams(PdfRendererRecyclerView view, @Nullable ReadableMap params) throws IOException {
-        PdfRendererViewManagerImpl.setParams(view, params, () -> onError(view));
+        PdfRendererViewManagerImpl.setParams(view, params, reason -> onError(view, reason));
     }
 
     @ReactProp(name = "distanceBetweenPages")
@@ -95,10 +95,10 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
         }
     }
 
-    private void onError(PdfRendererRecyclerView target) {
+    private void onError(PdfRendererRecyclerView target, String reason) {
         int surfaceId = UIManagerHelper.getSurfaceId(target);
         sendEvent(
-                PdfRendererViewManagerImpl.createOnErrorEvent(surfaceId, target.getId())
+                PdfRendererViewManagerImpl.createOnErrorEvent(surfaceId, target.getId(), reason)
         );
     }
 

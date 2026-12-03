@@ -109,11 +109,11 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
         );
     }
 
-    private void onError(PdfRendererRecyclerView target) {
+    private void onError(PdfRendererRecyclerView target, String reason) {
         int surfaceId = UIManagerHelper.getSurfaceId(mReactApplicationContext);
         sendEvent(
                 target,
-                PdfRendererViewManagerImpl.createOnErrorEvent(surfaceId, target.getId())
+                PdfRendererViewManagerImpl.createOnErrorEvent(surfaceId, target.getId(), reason)
         );
     }
 
@@ -132,7 +132,7 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
     @ReactProp(name = "params")
     @Override
     public void setParams(PdfRendererRecyclerView view, @Nullable ReadableMap params) {
-        PdfRendererViewManagerImpl.setParams(view, params, () -> onError(view));
+        PdfRendererViewManagerImpl.setParams(view, params, reason -> onError(view, reason));
     }
 
     @Override
