@@ -29,6 +29,7 @@ export type NativeParams = {
   initialPageIndex?: CodegenTypes.Int32;
   singlePage: boolean;
   maxZoom: CodegenTypes.Float;
+  password?: string;
 };
 
 type PageChangeEventPayload = {
@@ -38,6 +39,10 @@ type PageChangeEventPayload = {
 
 type ScaleChangeEventPayload = {
   scale: CodegenTypes.Float;
+};
+
+type LinkPressEventPayload = {
+  url: string;
 };
 
 type ErrorEventPayload = {
@@ -51,6 +56,7 @@ export interface NativeProps extends ViewProps {
   onPageChange: CodegenTypes.BubblingEventHandler<PageChangeEventPayload>;
   onScaleChange: CodegenTypes.BubblingEventHandler<ScaleChangeEventPayload>;
   onError: CodegenTypes.BubblingEventHandler<ErrorEventPayload>;
+  onLinkPress: CodegenTypes.BubblingEventHandler<LinkPressEventPayload>;
 }
 
 interface NativeCommands {

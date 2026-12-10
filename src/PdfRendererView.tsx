@@ -96,6 +96,27 @@ export type PdfRendererViewPropsType = {
    */
   singlePage?: boolean;
   /**
+   * Password used to open a password-protected PDF. Ignored when the file does not need one.
+   *
+   * Supported on iOS and on Android 15+ (and Android 11-14 with recent Google Play system
+   * updates). Elsewhere, and when the password is wrong, `onError` is invoked with
+   * `reason: 'password'`.
+   *
+   * Changing it reloads the document.
+   */
+  password?: string;
+  /**
+   * Invoked when the user taps a link to a web page or any other URL (`mailto:`, `tel:`...).
+   *
+   * The library never opens the URL itself: open it with `Linking.openURL` if you want to.
+   * Links to pages inside the document are followed automatically and do not invoke it.
+   *
+   * Android 15+ (and Android 11-14 with recent Google Play system updates) and iOS.
+   *
+   * @param event the link `url`
+   */
+  onLinkPress?: (event: PdfRendererViewLinkPressEventType) => void;
+  /**
    * Invoked on pages scroll.
    *
    * @param page current page number
@@ -119,7 +140,8 @@ export type PdfRendererViewPropsType = {
    * Invoked when the PDF fails to load.
    *
    * `reason` tells why:
-   * - `'password'`: the file requires a password to open (not supported).
+   * - `'password'`: the file requires a password that was not given or is wrong, or this
+   *   device cannot open password-protected files (see `password`).
    * - `'invalid'`: the file is missing, unreadable, corrupted or not a PDF.
    *
    * @param event error details
@@ -148,6 +170,10 @@ type OnPageChangeEventType = {
   total: number;
 };
 
+export type PdfRendererViewLinkPressEventType = {
+  url: string;
+};
+
 export type PdfRendererViewErrorEventType = {
   reason: 'password' | 'invalid';
 };
@@ -169,6 +195,7 @@ const PdfRendererView = (
     onPageChange,
     onScaleChange,
     onError = undefined,
+    onLinkPress,
     style,
     source,
     initialPageIndex = 0,
@@ -176,6 +203,7 @@ const PdfRendererView = (
     distanceBetweenPages = 16,
     maxZoom = 5,
     maxPageResolution = 2048,
+    password,
   }: PdfRendererViewPropsType,
   ref: React.ForwardedRef<PdfRendererViewRefType>,
 ): React.JSX.Element => {
@@ -256,13 +284,21 @@ const PdfRendererView = (
     [onError],
   );
 
+  const handleLinkPress = useCallback(
+    (event: NativeSyntheticEvent<PdfRendererViewLinkPressEventType>) => {
+      onLinkPress?.({ url: event.nativeEvent.url });
+    },
+    [onLinkPress],
+  );
+
   const params: NativeParams = useMemo(
     () => ({
       ...documentParams,
       singlePage,
       maxZoom,
+      password,
     }),
-    [documentParams, singlePage, maxZoom],
+    [documentParams, singlePage, maxZoom, password],
   );
 
   return (
@@ -276,11 +312,13 @@ const PdfRendererView = (
       onPageChange={handlePageChange}
       onScaleChange={handleScaleChange}
       onError={handleError}
+      onLinkPress={handleLinkPress}
       // old architecture events for iOS, because iOS require unique names
       // @ts-ignore
       onRnPdfPageChange={handlePageChange}
       onRnPdfScaleChange={handleScaleChange}
       onRnPdfError={handleError}
+      onRnPdfLinkPress={handleLinkPress}
     />
   );
 };
