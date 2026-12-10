@@ -26,6 +26,7 @@
 @property (nonatomic) NSInteger requestId;
 @property (nonatomic, copy) NSString *query;
 @property (nonatomic) BOOL highlight;
+@property (nonatomic) NSUInteger maxResults;
 @property (nonatomic, copy) NSString *source;
 @end
 
@@ -51,12 +52,17 @@
     return self;
 }
 
--(void) search:(NSString*) query requestId:(NSInteger) requestId highlight:(BOOL) highlight source:(NSString*) source {
+-(void) search:(NSString*) query
+     requestId:(NSInteger) requestId
+     highlight:(BOOL) highlight
+    maxResults:(NSUInteger) maxResults
+        source:(NSString*) source {
     [self clear];
     RNPDFSearchRequest *request = [RNPDFSearchRequest new];
     request.requestId = requestId;
     request.query = query;
     request.highlight = highlight;
+    request.maxResults = maxResults;
     request.source = source;
 
     if (![source isEqualToString:[_host searchSource]] || [_host isLoadingSource]) {
@@ -113,7 +119,7 @@
     _running = request;
     _search = [[RNPDFSearch alloc] initWithDocument:document];
     __weak RNPDFSearchController *weakSelf = self;
-    [_search find:request.query completion:^(NSArray<PDFSelection*> *matches) {
+    [_search find:request.query maxResults:request.maxResults completion:^(NSArray<PDFSelection*> *matches) {
         [weakSelf finish:request matches:matches inDocument:document];
     }];
 }

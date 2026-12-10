@@ -57,6 +57,10 @@ public final class PdfSearchResult {
             pageMatches.add(match);
         }
 
+        int size() {
+            return mMatches.size();
+        }
+
         PdfSearchResult build() {
             return new PdfSearchResult(mMatches, mMatchesByPage);
         }

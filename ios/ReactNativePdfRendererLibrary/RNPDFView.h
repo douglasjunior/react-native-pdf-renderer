@@ -54,7 +54,11 @@ NS_ASSUME_NONNULL_BEGIN
 -(void) setDistanceBetweenPages:(CGFloat) distance;
 -(void) setSelectable:(BOOL) selectable;
 -(void) scrollToIndex:(NSInteger) index source:(NSString*) source;
--(void) search:(NSString*) query requestId:(NSInteger) requestId highlight:(BOOL) highlight source:(NSString*) source;
+-(void) search:(NSString*) query
+     requestId:(NSInteger) requestId
+     highlight:(BOOL) highlight
+    maxResults:(NSUInteger) maxResults
+        source:(NSString*) source;
 -(void) focusSearchMatch:(NSInteger) index;
 -(void) clearSearch;
 

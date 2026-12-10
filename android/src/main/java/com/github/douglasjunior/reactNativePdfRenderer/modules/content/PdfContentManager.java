@@ -173,14 +173,15 @@ public final class PdfContentManager {
     }
 
     /**
-     * Searches every page, one page per task, so content requests and rendering keep going
-     * during a long search. Without a document it finds nothing. The callback runs on the main
-     * thread, and not at all if the search was cancelled or the document changed meanwhile.
+     * Searches the pages in order, one page per task, so content requests and rendering keep
+     * going during a long search, and stops after {@code maxResults} matches (0 for no limit).
+     * Without a document it finds nothing. The callback runs on the main thread, and not at all
+     * if the search was cancelled or the document changed meanwhile.
      */
     @MainThread
-    public void search(String query, SearchCallback callback) {
+    public void search(String query, int maxResults, SearchCallback callback) {
         int searchGeneration = ++mSearchGeneration;
-        EXECUTOR.execute(new SearchTask(query, mGeneration, searchGeneration, callback));
+        EXECUTOR.execute(new SearchTask(query, maxResults, mGeneration, searchGeneration, callback));
     }
 
     @MainThread
@@ -190,14 +191,16 @@ public final class PdfContentManager {
 
     private final class SearchTask implements Runnable {
         private final String mQuery;
+        private final int mMaxResults;
         private final int mDocumentGeneration;
         private final int mSearchGeneration;
         private final SearchCallback mCallback;
         private final PdfSearchResult.Builder mResult = new PdfSearchResult.Builder();
         private int mPageIndex;
 
-        SearchTask(String query, int documentGeneration, int searchGeneration, SearchCallback callback) {
+        SearchTask(String query, int maxResults, int documentGeneration, int searchGeneration, SearchCallback callback) {
             mQuery = query;
+            mMaxResults = maxResults;
             mDocumentGeneration = documentGeneration;
             mSearchGeneration = searchGeneration;
             mCallback = callback;
@@ -216,7 +219,7 @@ public final class PdfContentManager {
                 int pageCount = mSession == null ? 0 : mSession.getPageCount();
                 supported = mPageIndex >= pageCount || searchPage(mPageIndex);
                 mPageIndex++;
-                hasNextPage = supported && mPageIndex < pageCount;
+                hasNextPage = supported && mPageIndex < pageCount && !isFull();
             } finally {
                 mLock.unlock();
             }
@@ -235,12 +238,17 @@ public final class PdfContentManager {
                 if (pageMatches == null) return false;
 
                 for (List<RectF> rects : pageMatches) {
+                    if (isFull()) break;
                     mResult.add(new PdfSearchMatch(pageIndex, page.getWidth(), rects));
                 }
             } catch (RuntimeException e) {
                 Log.w(TAG, "Error searching page " + pageIndex, e);
             }
             return true;
+        }
+
+        private boolean isFull() {
+            return mMaxResults > 0 && mResult.size() >= mMaxResults;
         }
 
         private boolean isCancelled() {

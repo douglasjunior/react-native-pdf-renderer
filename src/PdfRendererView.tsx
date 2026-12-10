@@ -177,11 +177,12 @@ export type PdfRendererViewRefType = {
    */
   scrollToIndex: (index: number) => void;
   /**
-   * Searches the whole document for `query`, ignoring case, and resolves with every match
-   * in reading order. By default the matches are highlighted on the pages until
+   * Searches the document for `query`, ignoring case, and resolves with the matches in
+   * reading order: all of them, or the first `maxResults`. By default the matches are highlighted on the pages until
    * `clearSearch` is called, another search starts or the document changes.
    *
-   * Rejects with a `PdfRendererViewSearchError` whose `reason` is `'unsupported'` when this
+   * Rejects with a `RangeError` when `maxResults` is not a positive integer, and with a
+   * `PdfRendererViewSearchError` whose `reason` is `'unsupported'` when this
    * device cannot search, or `'cancelled'` when another search starts, `clearSearch` is
    * called, the document changes, reloads or fails to open, or the view unmounts first.
    *

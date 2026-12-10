@@ -50,7 +50,20 @@ export type PdfRendererViewSearchOptions = {
    * Default: true
    */
   highlight?: boolean;
+  /**
+   * Stops the search after this many matches, in reading order. When the result has exactly
+   * this many matches, the document may have more. Must be a positive integer.
+   *
+   * Default: no limit
+   */
+  maxResults?: number;
 };
+
+/** What native code receives for "no limit": codegen has no optional command arguments. */
+const NO_RESULT_LIMIT = 0;
+
+const isValidResultLimit = (maxResults: number | undefined) =>
+  maxResults === undefined || (Number.isInteger(maxResults) && maxResults > 0);
 
 export type PdfRendererViewSearchErrorReason = 'unsupported' | 'cancelled';
 
@@ -110,8 +123,19 @@ export const useSearch = (
   }, []);
 
   const search = useCallback(
-    (query: string, { highlight = true }: PdfRendererViewSearchOptions = {}) =>
+    (
+      query: string,
+      { highlight = true, maxResults }: PdfRendererViewSearchOptions = {},
+    ) =>
       new Promise<PdfRendererViewSearchMatch[]>((resolve, reject) => {
+        if (!isValidResultLimit(maxResults)) {
+          reject(
+            new RangeError(
+              `maxResults must be a positive integer, received ${maxResults}.`,
+            ),
+          );
+          return;
+        }
         const view = nativeRef.current;
         if (!view) {
           reject(new PdfRendererViewSearchError('cancelled'));
@@ -130,6 +154,7 @@ export const useSearch = (
           requestId,
           query,
           highlight,
+          maxResults ?? NO_RESULT_LIMIT,
           commandSource.current,
         );
       }),

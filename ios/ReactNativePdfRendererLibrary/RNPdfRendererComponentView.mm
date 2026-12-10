@@ -176,9 +176,13 @@ using namespace facebook::react;
     [_pdfView scrollToIndex:index source:source];
 }
 
-- (void)search:(NSInteger)requestId query:(NSString *)query highlight:(BOOL)highlight source:(NSString *)source
+- (void)search:(NSInteger)requestId
+          query:(NSString *)query
+      highlight:(BOOL)highlight
+     maxResults:(NSInteger)maxResults
+         source:(NSString *)source
 {
-    [_pdfView search:query requestId:requestId highlight:highlight source:source];
+    [_pdfView search:query requestId:requestId highlight:highlight maxResults:MAX(maxResults, 0) source:source];
 }
 
 - (void)focusSearchMatch:(NSInteger)index

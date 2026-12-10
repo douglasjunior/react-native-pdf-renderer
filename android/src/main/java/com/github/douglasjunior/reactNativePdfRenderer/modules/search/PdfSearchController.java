@@ -60,12 +60,14 @@ public final class PdfSearchController {
         final int id;
         final String query;
         final boolean highlight;
+        final int maxResults;
         final String source;
 
-        Request(int id, String query, boolean highlight, String source) {
+        Request(int id, String query, boolean highlight, int maxResults, String source) {
             this.id = id;
             this.query = query;
             this.highlight = highlight;
+            this.maxResults = maxResults;
             this.source = source;
         }
     }
@@ -83,9 +85,10 @@ public final class PdfSearchController {
         mContent = content;
     }
 
-    public void search(int requestId, String query, boolean highlight, String source) {
+    /** @param maxResults stops after this many matches; 0 for no limit */
+    public void search(int requestId, String query, boolean highlight, int maxResults, String source) {
         clear();
-        Request request = new Request(requestId, query, highlight, source);
+        Request request = new Request(requestId, query, highlight, maxResults, source);
         if (!PdfContentManager.isEnabled()) {
             mHost.onSearchDone(request.id, PdfSearchStatus.UNSUPPORTED, null);
         } else if (!source.equals(mHost.getSource()) || mHost.isLoadingSource()) {
@@ -152,7 +155,7 @@ public final class PdfSearchController {
 
     private void start(Request request) {
         mRunning = request;
-        mContent.search(request.query, result -> {
+        mContent.search(request.query, request.maxResults, result -> {
             if (mRunning != request) return;
 
             mRunning = null;

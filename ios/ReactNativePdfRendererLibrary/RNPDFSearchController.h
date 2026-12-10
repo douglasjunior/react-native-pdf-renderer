@@ -49,7 +49,12 @@ typedef NS_ENUM(NSInteger, RNPDFSearchStatus) {
 
 -(instancetype) initWithHost:(id<RNPDFSearchHost>) host;
 
--(void) search:(NSString*) query requestId:(NSInteger) requestId highlight:(BOOL) highlight source:(NSString*) source;
+/// `maxResults`: stops after this many matches; 0 for no limit.
+-(void) search:(NSString*) query
+     requestId:(NSInteger) requestId
+     highlight:(BOOL) highlight
+    maxResults:(NSUInteger) maxResults
+        source:(NSString*) source;
 /// Before a document starts loading: only a request made for it keeps waiting.
 -(void) sourceWillChange:(NSString*) source;
 /// The document asked for is open, or closed when the source is empty.

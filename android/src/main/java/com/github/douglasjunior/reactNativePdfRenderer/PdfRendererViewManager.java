@@ -124,8 +124,9 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
     }
 
     @Override
-    public void search(PdfRendererRecyclerView view, int requestId, String query, boolean highlight, String source) {
-        view.search(requestId, query, highlight, source);
+    public void search(PdfRendererRecyclerView view, int requestId, String query, boolean highlight, int maxResults,
+                       String source) {
+        view.search(requestId, query, highlight, maxResults, source);
     }
 
     @Override

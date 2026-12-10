@@ -88,6 +88,8 @@ interface NativeCommands {
     requestId: CodegenTypes.Int32,
     query: string,
     highlight: boolean,
+    // 0 means no limit.
+    maxResults: CodegenTypes.Int32,
     source: string,
   ) => void;
   focusSearchMatch: (

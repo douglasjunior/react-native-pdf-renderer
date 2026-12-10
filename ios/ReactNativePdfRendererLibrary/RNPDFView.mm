@@ -441,8 +441,12 @@
 
 #pragma mark - Search
 
--(void) search:(NSString*) query requestId:(NSInteger) requestId highlight:(BOOL) highlight source:(NSString*) source {
-    [_search search:query requestId:requestId highlight:highlight source:source];
+-(void) search:(NSString*) query
+     requestId:(NSInteger) requestId
+     highlight:(BOOL) highlight
+    maxResults:(NSUInteger) maxResults
+        source:(NSString*) source {
+    [_search search:query requestId:requestId highlight:highlight maxResults:maxResults source:source];
 }
 
 -(void) focusSearchMatch:(NSInteger) index {

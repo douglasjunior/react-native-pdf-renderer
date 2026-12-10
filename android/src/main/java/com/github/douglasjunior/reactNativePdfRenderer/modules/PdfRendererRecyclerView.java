@@ -282,8 +282,8 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
 
     // region Search
 
-    public void search(int requestId, String query, boolean highlight, String source) {
-        mSearch.search(requestId, query, highlight, source);
+    public void search(int requestId, String query, boolean highlight, int maxResults, String source) {
+        mSearch.search(requestId, query, highlight, maxResults, source);
     }
 
     /** Marks a match of the last search and scrolls it to a third of the view height. */

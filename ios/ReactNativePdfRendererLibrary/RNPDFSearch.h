@@ -38,7 +38,10 @@ NS_ASSUME_NONNULL_BEGIN
 -(instancetype) initWithDocument:(PDFDocument*) document;
 
 /// Cancels the running search, if any. The completion of a cancelled search never runs.
--(void) find:(NSString*) query completion:(void (^)(NSArray<PDFSelection*> *matches)) completion;
+/// Stops after `maxResults` matches, in reading order; 0 for no limit.
+-(void) find:(NSString*) query
+  maxResults:(NSUInteger) maxResults
+  completion:(void (^)(NSArray<PDFSelection*> *matches)) completion;
 -(void) cancel;
 
 +(NSArray<RNPDFSearchMatch*>*) matchesFromSelections:(NSArray<PDFSelection*>*) matches inDocument:(PDFDocument*) document;

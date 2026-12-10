@@ -40,6 +40,7 @@ static NSString *const RNPDFFoundSelectionKey = @"PDFDocumentFoundSelection";
 @implementation RNPDFSearch {
     PDFDocument *_document;
     NSString *_query;
+    NSUInteger _maxResults;
     NSMutableArray<PDFSelection*> *_matches;
     void (^_completion)(NSArray<PDFSelection*> *matches);
     BOOL _finding;
@@ -57,9 +58,12 @@ static NSString *const RNPDFFoundSelectionKey = @"PDFDocumentFoundSelection";
     [self cancel];
 }
 
--(void) find:(NSString*) query completion:(void (^)(NSArray<PDFSelection*> *matches)) completion {
+-(void) find:(NSString*) query
+  maxResults:(NSUInteger) maxResults
+  completion:(void (^)(NSArray<PDFSelection*> *matches)) completion {
     [self cancel];
     _query = query;
+    _maxResults = maxResults;
     _matches = [NSMutableArray array];
     _completion = completion;
 
@@ -105,12 +109,22 @@ static NSString *const RNPDFFoundSelectionKey = @"PDFDocumentFoundSelection";
 
 -(void) didFindMatch:(NSNotification*) notification {
     PDFSelection *selection = notification.userInfo[RNPDFFoundSelectionKey];
-    if (selection != nil) {
-        [_matches addObject:selection];
+    if (selection == nil) {
+        return;
+    }
+    [_matches addObject:selection];
+    if (_maxResults > 0 && _matches.count >= _maxResults) {
+        // Stop PDFKit early: cancelling posts the end notification, so stop observing first.
+        [self finish];
+        [_document cancelFindString];
     }
 }
 
 -(void) didEndFind:(NSNotification*) notification {
+    [self finish];
+}
+
+-(void) finish {
     void (^completion)(NSArray<PDFSelection*> *matches) = _completion;
     NSArray<PDFSelection*> *matches = [_matches copy];
     [self stopObserving];
