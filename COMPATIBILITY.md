@@ -1,0 +1,32 @@
+# Feature Compatibility
+
+`react-native-pdf-renderer` uses only the PDF engines built into each platform: `android.graphics.pdf.PdfRenderer` on Android and `PDFKit` on iOS. Some features exist only on newer OS versions. On older versions they are left out: the PDF still renders, but that feature is not available.
+
+The list covers Android 7+ and iOS 16.4+.
+
+## Android versions at a glance
+
+| Android version | Feature level |
+|---|---|
+| 15+ (API 35+) | All Android features below |
+| 11–14 (API 30–34) | Same as 15+ when the device has received the Google Play system update that ships `PdfRendererPreV` (SDK extension 13); otherwise same as 7–10 |
+| 7–10 (API 24–29) | Page rendering, zoom, `scrollToIndex` and `testID` only |
+
+On Android 11–14, `PdfRendererPreV` has not been tested on a real device yet.
+
+## Feature matrix
+
+| Feature | Android | iOS |
+|---|---|---|
+| **Annotations rendering** (highlight, sticky note, stamp, free text) | **15+:** highlight and sticky note. Stamp and free text require Android 16 QPR2+ (SDK extension 18).<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported. |
+| **Screen reader: page text** (TalkBack / VoiceOver) | **15+:** text exposed in paragraph blocks, each with its position on screen.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported. |
+| **Screen reader: image alt text** | **15+:** alt text is read as part of the page, without its own position on screen.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported, as its own element with position. |
+| **Screen reader: links** | **15+:** each link is its own element. Links that use a direct destination (`/Dest`) are not included.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported, all link types. |
+| **Screen reader: scanned pages** (OCR) | Not supported. | Not guaranteed. iOS may run its own OCR on scanned pages, but the result varies between OS versions and runs. |
+| **Screen reader: note and free-text contents** | Not supported. | Not supported. |
+| **Internal links** (tap to go to a page) | **15+:** supported, except links that use a direct destination (`/Dest`).<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported, all link types. |
+| **External links** (`onLinkPress({ url })`; the library never opens the URL itself) | **15+:** supported.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported. The event arrives about 350 ms after the tap, because PDFKit first waits to rule out a double tap (zoom). |
+| **`testID`** (as `resource-id` / accessibility identifier) | **7+:** supported. | **16.4+:** supported. |
+| **Password-protected PDFs** (`password`) | **15+:** supported.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported; `onError` with `reason: 'password'`. | **16.4+:** supported. |
+| **Text selection and copy** | Not supported. | **16.4+:** supported. |
+| **Document outline** (bookmarks) | Not supported. | Not supported. |

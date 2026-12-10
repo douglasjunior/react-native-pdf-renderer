@@ -102,7 +102,9 @@ Here, we eliminate this friction entirely:
 |---|---|---|
 | **React Native** | `>= 0.80.0` | Old & New Architecture support |
 | **iOS** | `>= 12.0` | Uses native `PDFKit` |
-| **Android** | `API 21+` (Android 5.0+) | Uses native `android.graphics.pdf.PdfRenderer` |
+| **Android** | `API 24+` (Android 7.0+) | Uses native `android.graphics.pdf.PdfRenderer` |
+
+Some features depend on the OS version: see [Feature Compatibility](./COMPATIBILITY.md).
 
 ---
 
@@ -285,11 +287,13 @@ For a comprehensive real-world example featuring scale indicators, full-screen t
 | `maxZoom` | `number` | `5` | Maximum allowable zoom scale factor. |
 | `maxPageResolution` | `number` | `2048` | *(Android only)* Maximum page resolution (width/height) in pixels when zooming. Designed to prevent Android OOM / Canvas crashes when zooming deeply ([#26](https://github.com/douglasjunior/react-native-pdf-renderer/issues/26)). |
 | `singlePage` | `boolean` | `false` | Renders only the first page without scrolling. Ideal for displaying document thumbnails. |
+| `password` | `string` | — | Password used to open a password-protected PDF. Ignored when the file does not need one. Changing it reloads the document. Not available on every Android version: see [Feature Compatibility](./COMPATIBILITY.md). |
 | `onPageChange` | `(current: number, total: number) => void` | — | Callback invoked when the user scrolls between pages. `current` is zero-indexed. |
 | `onScaleChange` | `(scale: number) => void` | — | Invoked when the zoom scale changes: continuously during pinch gestures and on double-tap zoom on both platforms. On iOS, zoom animations can also report intermediate values; on Android, double-tap zoom reports the final value at once. `1` is the unzoomed baseline: fit-to-width in multi-page mode and fit-to-center in single-page mode on Android, or the fitted size provided by PDFKit on iOS. The value never exceeds `maxZoom`. |
-| `onError` | `(event: { reason: 'password' \| 'invalid' }) => void` | — | Callback invoked when the PDF fails to load. `reason` is `'password'` when the file requires a password to open, and `'invalid'` for any other failure (missing, unreadable or corrupted file). |
+| `onLinkPress` | `(event: { url: string }) => void` | — | Invoked when the user taps a link to a URL (`https:`, `mailto:`, `tel:`...). The library never opens it: call `Linking.openURL(url)` if you want to. Links to pages of the same document are followed automatically. Not available on every Android version: see [Feature Compatibility](./COMPATIBILITY.md). |
+| `onError` | `(event: { reason: 'password' \| 'invalid' }) => void` | — | Callback invoked when the PDF fails to load. `reason` is `'password'` when the file requires a password that was not given or is wrong (or the device cannot open password-protected files), and `'invalid'` for any other failure (missing, unreadable or corrupted file). |
 | `style` | `StyleProp<ViewStyle>` | — | Styles applied to the native view container. *(Note: border radius is not directly supported; see [Limitations](#border-radius)).* |
-| `testID` | `string` | — | Optional identifier used to locate this view in automated end-to-end testing. |
+| `testID` | `string` | — | Optional identifier used to locate this view in automated end-to-end testing (`resource-id` on Android, accessibility identifier on iOS). |
 
 ### `<PdfRendererView />` Methods
 
@@ -328,16 +332,16 @@ export default App;
 
 ## ⚠ Limitations & Caveats
 
-### Page Interactions
+### Feature Support per OS Version
 
-Because Android renders PDF pages as full bitmap images via `android.graphics.pdf.PdfRenderer`, native text selection, screen reader accessibility for PDF contents, and hyperlink clicks within the PDF are not supported on Android.
+Links, screen reader access to the page content, annotations and password-protected PDFs depend on what the OS PDF engine offers, so some of them are not available on older Android versions. Text selection is available on iOS only. See [Feature Compatibility](./COMPATIBILITY.md) for the full list.
 
 > [!TIP]
-> If text selection or interactive document links are critical for your use case, we recommend adding an action button to open the PDF in the platform's external system viewer.
+> If text selection or interactive document links are critical for your use case on every device, we recommend adding an action button to open the PDF in the platform's external system viewer.
 
 ### Password-Protected PDFs
 
-PDFs that require a password to open are not supported. On both platforms they trigger `onError` with `reason: 'password'` instead of rendering. PDFs protected only by an owner password (e.g. restricted editing or printing) open normally.
+Pass the password with the `password` prop. Without it, with a wrong one, or on devices that cannot open password-protected PDFs, `onError` is invoked with `reason: 'password'` instead of rendering. PDFs protected only by an owner password (e.g. restricted editing or printing) open normally.
 
 ### Size Measuring
 
