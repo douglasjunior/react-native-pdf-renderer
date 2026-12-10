@@ -87,7 +87,7 @@ type PendingSearch = {
 type NativeRef = RefObject<React.ComponentRef<typeof PdfRendererNative> | null>;
 
 /**
- * Native commands cannot return values: each search sends a request id and the native view
+ * Fabric view commands cannot return values (unlike TurboModule methods): each search sends a request id and the native view
  * answers every request with one `onSearchResult` event carrying it, also when the request
  * is cancelled. The request names the document it was made for, so the native view can wait
  * for that document when the command arrives before the props that open it.
