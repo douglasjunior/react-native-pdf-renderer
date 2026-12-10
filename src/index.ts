@@ -22,6 +22,7 @@
 
 export { default } from './PdfRendererView';
 export type {
+  PdfRendererViewErrorEventType,
   PdfRendererViewPropsType,
   PdfRendererViewRefType,
 } from './PdfRendererView';

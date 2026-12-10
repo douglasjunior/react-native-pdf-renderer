@@ -40,13 +40,17 @@ type ScaleChangeEventPayload = {
   scale: CodegenTypes.Float;
 };
 
+type ErrorEventPayload = {
+  reason: string;
+};
+
 export interface NativeProps extends ViewProps {
   maxPageResolution: CodegenTypes.Float;
   distanceBetweenPages: CodegenTypes.Float;
   params: NativeParams;
   onPageChange: CodegenTypes.BubblingEventHandler<PageChangeEventPayload>;
   onScaleChange: CodegenTypes.BubblingEventHandler<ScaleChangeEventPayload>;
-  onError: CodegenTypes.BubblingEventHandler<{}>;
+  onError: CodegenTypes.BubblingEventHandler<ErrorEventPayload>;
 }
 
 interface NativeCommands {

@@ -39,12 +39,15 @@ import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Consumer;
 
 public class PdfRendererViewManagerImpl {
     public static final String REACT_MODULE_NAME = "RNPdfRendererView";
     private static final String ON_PAGE_CHANGE_EVENT = "onPageChange";
     private static final String ON_SCALE_CHANGE_EVENT = "onScaleChange";
     private static final String ON_ERROR_EVENT = "onError";
+    private static final String ERROR_REASON_PASSWORD = "password";
+    private static final String ERROR_REASON_INVALID = "invalid";
     private static final String SCROLL_TO_INDEX_COMMAND = "scrollToIndex";
 
     public static Map<String, Object> getExportedCustomBubblingEventTypeConstants() {
@@ -67,7 +70,7 @@ public class PdfRendererViewManagerImpl {
         }};
     }
 
-    public static void setParams(PdfRendererRecyclerView view, ReadableMap params, Runnable errorCallback) {
+    public static void setParams(PdfRendererRecyclerView view, ReadableMap params, Consumer<String> errorCallback) {
         var source = params != null && params.hasKey("source") ? params.getString("source") : null;
         var singlePage = params != null && params.hasKey("singlePage") && params.getBoolean("singlePage");
         if (TextUtils.isEmpty(source)) {
@@ -91,7 +94,8 @@ public class PdfRendererViewManagerImpl {
                     // noinspection CallToPrintStackTrace
                     e.printStackTrace();
                 }
-                errorCallback.run();
+                // PdfRenderer throws SecurityException for password-protected documents.
+                errorCallback.accept(e instanceof SecurityException ? ERROR_REASON_PASSWORD : ERROR_REASON_INVALID);
             }
         });
     }
@@ -137,12 +141,19 @@ public class PdfRendererViewManagerImpl {
         };
     }
 
-    public static Event<?> createOnErrorEvent(int surfaceId, int targetId) {
+    public static Event<?> createOnErrorEvent(int surfaceId, int targetId, String reason) {
         return new Event(surfaceId, targetId) {
             @NonNull
             @Override
             public String getEventName() {
                 return ON_ERROR_EVENT;
+            }
+
+            @Override
+            protected WritableMap getEventData() {
+                var data = Arguments.createMap();
+                data.putString("reason", reason);
+                return data;
             }
         };
     }
