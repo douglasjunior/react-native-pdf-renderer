@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="rn_pdf_renderer_document">
+        <item quantity="one">Documento PDF, %1$d página</item>
+        <item quantity="many">Documento PDF, %1$d de páginas</item>
+        <item quantity="other">Documento PDF, %1$d páginas</item>
+    </plurals>
+    <string name="rn_pdf_renderer_page">Página %1$d de %2$d</string>
+    <string name="rn_pdf_renderer_page_loading">Página %1$d de %2$d, cargando</string>
+    <string name="rn_pdf_renderer_image">Imagen: %1$s</string>
+    <string name="rn_pdf_renderer_link_to_page">Enlace a la página %1$d</string>
+    <string name="rn_pdf_renderer_link_role">Enlace</string>
+</resources>

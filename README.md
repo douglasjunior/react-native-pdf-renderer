@@ -362,6 +362,10 @@ Links, text search, screen reader access to the page content, annotations and pa
 > [!TIP]
 > If text selection or interactive document links are critical for your use case on every device, we recommend adding an action button to open the PDF in the platform's external system viewer.
 
+### Screen Reader Texts on Android
+
+On Android the library announces the document, pages, images and links with its own texts, available in English, Spanish and Brazilian Portuguese. To change them or add a language, declare the same string names in your app's resources (for example `android/app/src/main/res/values-fr/strings.xml`); see the [library's `strings.xml`](./android/src/main/res/values/strings.xml) for the names. On iOS these texts come from PDFKit in the system language.
+
 ### Password-Protected PDFs
 
 Pass the password with the `password` prop. Without it, with a wrong one, or on devices that cannot open password-protected PDFs, `onError` is invoked with `reason: 'password'` instead of rendering. PDFs protected only by an owner password (e.g. restricted editing or printing) open normally.
