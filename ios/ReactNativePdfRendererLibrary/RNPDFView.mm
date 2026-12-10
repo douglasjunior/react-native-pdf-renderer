@@ -25,7 +25,7 @@
 
 #import "RNPDFView.h"
 
-@interface RNPDFView ()
+@interface RNPDFView () <PDFViewDelegate>
 -(void) wakeScaleTracking:(id) sender;
 -(void) onScaleFrame;
 @end
@@ -67,10 +67,14 @@
 
 NSNotificationName const RNPDFViewErrorNotification = @"RNPDFViewErrorNotification";
 NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChangeNotification";
+NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNotification";
 
 -(instancetype) initWithFrame:(CGRect) frame {
     self = [super initWithFrame:frame];
     if (self) {
+        // Links to URLs are reported to JavaScript instead of being opened by PDFKit.
+        self.delegate = self;
+
         _scaleTracker = [RNPDFScaleTracker new];
         _scaleTracker.view = self;
 
@@ -149,6 +153,18 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
     }];
 }
 
+// Called by PDFKit for URL links only: links to pages of the document keep navigating on their own.
+// Implementing it stops PDFKit from opening the URL. It fires after the double-tap wait (about 350 ms).
+-(void) PDFViewWillClickOnLink:(PDFView*) sender withURL:(NSURL*) url {
+    NSString *absoluteURL = url.absoluteString;
+    if (absoluteURL.length == 0) {
+        return;
+    }
+    [NSNotificationCenter.defaultCenter postNotificationName:RNPDFViewLinkPressNotification object:self userInfo:@{
+        @"url": absoluteURL,
+    }];
+}
+
 // A password-protected PDF opens as a non-nil PDFDocument with pages, but renders blank until unlocked.
 // Only `isLocked` is checked: owner-password-only PDFs are encrypted but open and render normally.
 +(BOOL) isRenderableDocument:(PDFDocument*) document {
@@ -202,6 +218,10 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
         
         NSURL *url = [NSURL URLWithString:source];
         PDFDocument *pdfDocument = [[PDFDocument alloc] initWithURL:url];
+        NSString *password = [params objectForKey:@"password"];
+        if (pdfDocument.isLocked && [password isKindOfClass:NSString.class] && password.length > 0) {
+            [pdfDocument unlockWithPassword:password];
+        }
         if (![RNPDFView isRenderableDocument:pdfDocument]) {
             [self failDocumentLoad:documentLoad reason:pdfDocument.isLocked ? @"password" : @"invalid"];
             return;

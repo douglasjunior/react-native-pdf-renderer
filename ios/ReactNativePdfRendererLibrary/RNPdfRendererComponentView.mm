@@ -54,6 +54,7 @@ using namespace facebook::react;
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(handlePageChange:) name:PDFViewPageChangedNotification object:_pdfView];
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(handleError:) name:RNPDFViewErrorNotification object:_pdfView];
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(handleScaleChange:) name:RNPDFViewScaleChangeNotification object:_pdfView];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(handleLinkPress:) name:RNPDFViewLinkPressNotification object:_pdfView];
     }
     return self;
 }
@@ -81,6 +82,19 @@ using namespace facebook::react;
     
     if (_eventEmitter) {
         self.eventEmitter.onScaleChange(result);
+    }
+}
+
+- (void) handleLinkPress:(NSNotification*) notification {
+    if (notification.object != _pdfView) {
+        return;
+    }
+
+    RNPdfRendererViewEventEmitter::OnLinkPress result = RNPdfRendererViewEventEmitter::OnLinkPress{};
+    result.url = std::string([notification.userInfo[@"url"] UTF8String] ?: "");
+
+    if (_eventEmitter) {
+        self.eventEmitter.onLinkPress(result);
     }
 }
 
@@ -120,15 +134,18 @@ using namespace facebook::react;
     
     if (oldViewProps.params.source != newViewProps.params.source ||
         oldViewProps.params.maxZoom != newViewProps.params.maxZoom ||
-        oldViewProps.params.singlePage != newViewProps.params.singlePage) {
+        oldViewProps.params.singlePage != newViewProps.params.singlePage ||
+        oldViewProps.params.password != newViewProps.params.password) {
         
         NSString *sourceString = [NSString stringWithUTF8String:newViewProps.params.source.c_str()];
+        NSString *passwordString = [NSString stringWithUTF8String:newViewProps.params.password.c_str()] ?: @"";
         
         NSDictionary* params = @{
             @"source": sourceString,
             @"initialPageIndex": @(newViewProps.params.initialPageIndex),
             @"maxZoom": @(newViewProps.params.maxZoom),
-            @"singlePage": @(newViewProps.params.singlePage)
+            @"singlePage": @(newViewProps.params.singlePage),
+            @"password": passwordString
         };
         
         [_pdfView setParams: params];

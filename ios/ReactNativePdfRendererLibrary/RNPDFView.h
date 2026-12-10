@@ -39,10 +39,12 @@
 @property (nonatomic, copy) RCTBubblingEventBlock onRnPdfPageChange;
 @property (nonatomic, copy) RCTBubblingEventBlock onRnPdfError;
 @property (nonatomic, copy) RCTBubblingEventBlock onRnPdfScaleChange;
+@property (nonatomic, copy) RCTBubblingEventBlock onRnPdfLinkPress;
 #endif
 
 FOUNDATION_EXPORT NSNotificationName const RNPDFViewErrorNotification;
 FOUNDATION_EXPORT NSNotificationName const RNPDFViewScaleChangeNotification;
+FOUNDATION_EXPORT NSNotificationName const RNPDFViewLinkPressNotification;
 -(void) setDistanceBetweenPages:(NSNumber*) distance;
 -(void) setParams:(NSDictionary*) params;
 -(void) scrollToIndex:(NSInteger) index;
