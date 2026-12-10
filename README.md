@@ -76,15 +76,22 @@ The main reason why this library was created is to **avoid using third-party nat
 
 Every React Native developer knows (or will discover soon) [the pain of updating the React Native ecosystem](https://x.com/flexbox_/status/1806786055057674337) whenever a new major Android or iOS version comes out. Third-party native wrappers often become abandoned, break during Gradle or Xcode updates, or introduce incompatible native architectures.
 
-Here, we eliminate this friction entirely:
+Here, the PDF engine is the one the OS already ships, so there is nothing extra to break when Android, iOS or React Native moves forward:
 
-- ⚛️ **Pure Platform Native:** Relies exclusively on official platform SDK engines: [PdfRenderer](https://developer.android.com/reference/android/graphics/pdf/PdfRenderer) on Android and [PDFKit](https://developer.apple.com/documentation/pdfkit) on iOS.
-- 🛡️ **Zero Native Bloat:** Zero third-party C++/Java/Obj-C dependencies to link, compile, or debug during React Native upgrades.
-- 🔍 **Pinch-to-Zoom & Pan:** Smooth, continuous gesture-based scaling with configurable zoom ceilings and scale tracking.
-- 📑 **Single & Multi-Page Modes:** Seamless vertical continuous scroll for multi-page documents, or single-page view for thumbnail covers.
-- 🛡️ **OOM & Canvas Crash Prevention:** Built-in `maxPageResolution` safeguards on Android prevent out-of-memory bitmap allocations during deep zooms.
-- 📘 **TypeScript Included:** Written in TypeScript with complete prop definitions and IntelliSense documentation.
-- 🧪 **Mock Ready:** Pre-configured Jest mock included for painless snapshot and unit testing.
+- ⚛️ **Pure Platform Native:** Renders with the engines built into the OS: [PdfRenderer](https://developer.android.com/reference/android/graphics/pdf/PdfRenderer) on Android and [PDFKit](https://developer.apple.com/documentation/pdfkit) on iOS. No WebView, no bundled PDF engine.
+- 🛡️ **Zero Third-Party Native Code:** No C++/Java/Obj-C libraries to link, compile or patch during React Native upgrades, and no JS `dependencies` either. Built for the New Architecture (Fabric).
+- 🔍 **Text Search with Highlights:** `search(query, { highlight, maxResults })` resolves with the matches (page and rectangles in PDF points), highlights them on the pages, and `focusSearchMatch` jumps to any result.
+- 🔗 **Interactive Links:** Links to other pages of the document are followed on tap. URL links fire `onLinkPress({ url })`, and your app decides whether to open them.
+- 🔐 **Password-Protected PDFs:** Open encrypted files with the `password` prop. `onError` tells a wrong or missing password (`'password'`) apart from a broken file (`'invalid'`).
+- ♿ **Accessible by Default:** TalkBack and VoiceOver read page text, links and image alt text. Android screen reader texts ship in English, Spanish and Brazilian Portuguese.
+- 🖍️ **Annotations & Text Selection:** Highlights and sticky notes render on both platforms. On iOS users can also select and copy text (`selectable` turns it off).
+- 🤏 **Pinch-to-Zoom & Navigation:** Pinch and double-tap zoom up to `maxZoom`, `scrollToIndex` and `initialPageIndex` to jump to a page, and `onPageChange` / `onScaleChange` to follow the user.
+- 📑 **Scroll or Thumbnail:** Vertical continuous scroll for full documents, or `singlePage` mode for static cover previews.
+- 🧯 **OOM Crash Guard:** `maxPageResolution` caps bitmap size on Android, so deep zooms on large pages do not run out of memory.
+- 📘 **Typed & Testable:** Written in TypeScript with documented props, methods and events, plus a bundled Jest mock that includes the ref methods.
+
+> [!NOTE]
+> Search, links, passwords, annotations and screen reader page content rely on PDF engine APIs from Android 15 (also on Android 11–14 with a recent Google Play system update), so they are not available on Android 7–10. Rendering, zoom and navigation work everywhere. See [Feature Compatibility](./COMPATIBILITY.md).
 
 ---
 
