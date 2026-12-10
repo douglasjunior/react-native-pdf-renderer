@@ -55,6 +55,7 @@ using namespace facebook::react;
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(handleError:) name:RNPDFViewErrorNotification object:_pdfView];
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(handleScaleChange:) name:RNPDFViewScaleChangeNotification object:_pdfView];
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(handleLinkPress:) name:RNPDFViewLinkPressNotification object:_pdfView];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(handleSearchResult:) name:RNPDFViewSearchResultNotification object:_pdfView];
     }
     return self;
 }
@@ -96,6 +97,34 @@ using namespace facebook::react;
     if (_eventEmitter) {
         self.eventEmitter.onLinkPress(result);
     }
+}
+
+- (void) handleSearchResult:(NSNotification*) notification {
+    if (notification.object != _pdfView || !_eventEmitter) {
+        return;
+    }
+
+    RNPdfRendererViewEventEmitter::OnSearchResult result{};
+    result.requestId = [notification.userInfo[@"requestId"] intValue];
+    result.supported = true;
+    for (NSDictionary *match in notification.userInfo[@"matches"]) {
+        result.matches.push_back([self searchMatchFromDictionary:match]);
+    }
+    self.eventEmitter.onSearchResult(result);
+}
+
+- (RNPdfRendererViewEventEmitter::OnSearchResultMatches) searchMatchFromDictionary:(NSDictionary*) match {
+    RNPdfRendererViewEventEmitter::OnSearchResultMatches result{};
+    result.page = [match[@"page"] intValue];
+    for (NSDictionary *rect in match[@"rects"]) {
+        RNPdfRendererViewEventEmitter::OnSearchResultMatchesRects bounds{};
+        bounds.x = [rect[@"x"] floatValue];
+        bounds.y = [rect[@"y"] floatValue];
+        bounds.width = [rect[@"width"] floatValue];
+        bounds.height = [rect[@"height"] floatValue];
+        result.rects.push_back(bounds);
+    }
+    return result;
 }
 
 - (void) handleError:(NSNotification*) notification {
@@ -173,6 +202,21 @@ using namespace facebook::react;
 - (void)scrollToIndex:(NSInteger)index source:(NSString *)source
 {
     [_pdfView scrollToIndex:index source:source];
+}
+
+- (void)search:(NSInteger)requestId query:(NSString *)query highlight:(BOOL)highlight
+{
+    [_pdfView search:query requestId:requestId highlight:highlight];
+}
+
+- (void)focusSearchMatch:(NSInteger)index
+{
+    [_pdfView focusSearchMatch:index];
+}
+
+- (void)clearSearch
+{
+    [_pdfView clearSearch];
 }
 
 - (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args

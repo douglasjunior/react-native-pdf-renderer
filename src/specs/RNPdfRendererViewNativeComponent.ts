@@ -45,6 +45,21 @@ type LinkPressEventPayload = {
   url: string;
 };
 
+// Codegen only accepts inline object literals and `T[]` arrays in event payloads.
+type SearchResultEventPayload = {
+  requestId: CodegenTypes.Int32;
+  supported: boolean;
+  matches: {
+    page: CodegenTypes.Int32;
+    rects: {
+      x: CodegenTypes.Float;
+      y: CodegenTypes.Float;
+      width: CodegenTypes.Float;
+      height: CodegenTypes.Float;
+    }[];
+  }[];
+};
+
 type ErrorEventPayload = {
   reason: string;
 };
@@ -58,6 +73,7 @@ export interface NativeProps extends ViewProps {
   onScaleChange: CodegenTypes.BubblingEventHandler<ScaleChangeEventPayload>;
   onError: CodegenTypes.BubblingEventHandler<ErrorEventPayload>;
   onLinkPress: CodegenTypes.BubblingEventHandler<LinkPressEventPayload>;
+  onSearchResult: CodegenTypes.BubblingEventHandler<SearchResultEventPayload>;
 }
 
 interface NativeCommands {
@@ -66,10 +82,26 @@ interface NativeCommands {
     index: CodegenTypes.Int32,
     source: string,
   ) => void;
+  search: (
+    viewRef: React.ElementRef<HostComponent<NativeProps>>,
+    requestId: CodegenTypes.Int32,
+    query: string,
+    highlight: boolean,
+  ) => void;
+  focusSearchMatch: (
+    viewRef: React.ElementRef<HostComponent<NativeProps>>,
+    index: CodegenTypes.Int32,
+  ) => void;
+  clearSearch: (viewRef: React.ElementRef<HostComponent<NativeProps>>) => void;
 }
 
 export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
-  supportedCommands: ['scrollToIndex'],
+  supportedCommands: [
+    'scrollToIndex',
+    'search',
+    'focusSearchMatch',
+    'clearSearch',
+  ],
 });
 
 export default codegenNativeComponent<NativeProps>(

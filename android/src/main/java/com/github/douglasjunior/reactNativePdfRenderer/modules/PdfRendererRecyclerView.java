@@ -49,6 +49,8 @@ import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfAccess
 import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfContentManager;
 import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfHostAccessibilityDelegate;
 import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfPageContent;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfSearchHighlights;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfSearchMatch;
 import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfSession;
 import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfVisiblePage;
 
@@ -68,6 +70,10 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
     @Nullable
     private final PdfAccessibilityHelper mAccessibilityHelper;
     private final List<PdfVisiblePage> mVisiblePages = new ArrayList<>();
+    private final PdfSearchHighlights mSearchHighlights = new PdfSearchHighlights();
+    /** A search sent while the document was loading, started once it opens. */
+    @Nullable
+    private Runnable mPendingSearch;
     private final GestureDetector mGestureDetector;
     private final int mMinZoom = 1;
     private final ScaleGestureDetector mScaleDetector;
@@ -208,6 +214,67 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
         return null;
     }
 
+    // region Search
+
+    public void search(int requestId, String query, boolean highlight) {
+        clearSearch();
+        Runnable search = () -> startSearch(requestId, query, highlight);
+        if (mSourceUpdatePending) {
+            mPendingSearch = search;
+        } else {
+            search.run();
+        }
+    }
+
+    private void startSearch(int requestId, String query, boolean highlight) {
+        mContentManager.search(query, matches -> {
+            if (matches != null) {
+                mSearchHighlights.set(matches, highlight);
+                invalidate();
+            }
+            mListener.onSearchResult(this, requestId, matches);
+        });
+    }
+
+    /** Marks a match of the last search and scrolls it to a third of the view height. */
+    public void focusSearchMatch(int index) {
+        var match = mSearchHighlights.focus(index);
+        if (match == null) return;
+
+        invalidate();
+        if (mSinglePage) return;
+
+        var top = match.rects.isEmpty() ? 0 : match.rects.get(0).top;
+        var pixelsPerPoint = mWidth / match.pageWidth;
+        resetZoom();
+        mLayoutManager.scrollToPositionWithOffset(match.pageIndex, Math.round(mHeight / 3f - top * pixelsPerPoint));
+        forceRequestLayout();
+    }
+
+    public void clearSearch() {
+        mPendingSearch = null;
+        mContentManager.cancelSearch();
+        mSearchHighlights.clear();
+        invalidate();
+    }
+
+    private void runPendingSearch() {
+        var search = mPendingSearch;
+        mPendingSearch = null;
+        if (search != null) {
+            search.run();
+        }
+    }
+
+    private void drawSearchHighlights(Canvas canvas) {
+        if (!mSearchHighlights.isVisible()) return;
+
+        collectVisiblePages(mVisiblePages);
+        mSearchHighlights.draw(canvas, mVisiblePages);
+    }
+
+    // endregion
+
     /** Releases the document. Called when React Native drops the view. */
     public void close() {
         mSourceUpdateGeneration++;
@@ -297,6 +364,7 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
         }
         mSource = source;
         if (mPendingScrollIndex != -1) mPendingScrollSource = source;
+        clearSearch();
         var generation = ++mSourceUpdateGeneration;
         mSourceUpdatePending = sourceUpdate != null;
         mPendingSinglePage = singlePage;
@@ -322,6 +390,7 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
         adapter.close();
         adapter.updateSource(file, password);
         adapter.notifyDataSetChanged();
+        runPendingSearch();
         var itemCount = adapter.getItemCount();
         var hasPendingIndex = pendingScrollIndex >= 0 && pendingScrollIndex < itemCount;
         var targetIndex = hasPendingIndex ? pendingScrollIndex : initialPageIndex;
@@ -379,6 +448,7 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
             Log.e("PdfRendererRecyclerView", "Error dispatching draw", ex);
         }
         canvas.restore();
+        drawSearchHighlights(canvas);
     }
 
     @Override
@@ -523,6 +593,8 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
         void onScaleChange(PdfRendererRecyclerView target, float scale);
 
         void onLinkPress(PdfRendererRecyclerView target, String url);
+
+        void onSearchResult(PdfRendererRecyclerView target, int requestId, @Nullable List<PdfSearchMatch> matches);
     }
 
     private class ScaleListener extends ScaleGestureDetector.SimpleOnScaleGestureListener {

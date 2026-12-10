@@ -22,6 +22,7 @@
 
 package com.github.douglasjunior.reactNativePdfRenderer.modules.content;
 
+import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -30,7 +31,9 @@ import android.util.LruCache;
 import androidx.annotation.MainThread;
 import androidx.annotation.Nullable;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -60,12 +63,18 @@ public final class PdfContentManager {
         void onPageContentReady(int pageIndex);
     }
 
+    public interface SearchCallback {
+        /** {@code matches} is null when the device cannot search. */
+        void onSearchDone(@Nullable List<PdfSearchMatch> matches);
+    }
+
     private final Object mLock;
     private final Listener mListener;
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
     private final LruCache<Integer, PdfPageContent> mCache = new LruCache<>(CACHE_PAGES);
     private final Set<Integer> mPending = new HashSet<>();
     private volatile int mGeneration;
+    private volatile int mSearchGeneration;
     private volatile int mFirstVisible;
     private volatile int mLastVisible = Integer.MAX_VALUE;
     // Guarded by mLock.
@@ -136,5 +145,88 @@ public final class PdfContentManager {
                 mListener.onPageContentReady(pageIndex);
             });
         });
+    }
+
+    /**
+     * Searches every page, one page per task, so content requests and rendering keep going
+     * during a long search. Without a document it finds nothing. The callback runs on the main
+     * thread, and not at all if the search was cancelled or the document changed meanwhile.
+     */
+    @MainThread
+    public void search(String query, SearchCallback callback) {
+        int searchGeneration = ++mSearchGeneration;
+        EXECUTOR.execute(new SearchTask(query, mGeneration, searchGeneration, callback));
+    }
+
+    @MainThread
+    public void cancelSearch() {
+        mSearchGeneration++;
+    }
+
+    private final class SearchTask implements Runnable {
+        private final String mQuery;
+        private final int mDocumentGeneration;
+        private final int mSearchGeneration;
+        private final SearchCallback mCallback;
+        private final List<PdfSearchMatch> mMatches = new ArrayList<>();
+        private int mPageIndex;
+
+        SearchTask(String query, int documentGeneration, int searchGeneration, SearchCallback callback) {
+            mQuery = query;
+            mDocumentGeneration = documentGeneration;
+            mSearchGeneration = searchGeneration;
+            mCallback = callback;
+        }
+
+        @Override
+        public void run() {
+            if (isCancelled()) return;
+
+            boolean hasNextPage;
+            synchronized (mLock) {
+                if (mDocumentGeneration != mGeneration) return;
+
+                int pageCount = mSession == null ? 0 : mSession.getPageCount();
+                if (mPageIndex < pageCount && !searchPage(mPageIndex)) {
+                    finish(null);
+                    return;
+                }
+                mPageIndex++;
+                hasNextPage = mPageIndex < pageCount;
+            }
+
+            if (hasNextPage) {
+                EXECUTOR.execute(this);
+            } else {
+                finish(mMatches);
+            }
+        }
+
+        /** Called with {@code mLock} held. Returns false when the device cannot search. */
+        private boolean searchPage(int pageIndex) {
+            try (PdfPage page = mSession.openPage(pageIndex)) {
+                List<List<RectF>> pageMatches = page.search(mQuery);
+                if (pageMatches == null) return false;
+
+                for (List<RectF> rects : pageMatches) {
+                    mMatches.add(new PdfSearchMatch(pageIndex, page.getWidth(), rects));
+                }
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Error searching page " + pageIndex, e);
+            }
+            return true;
+        }
+
+        private boolean isCancelled() {
+            return mDocumentGeneration != mGeneration || mSearchGeneration != PdfContentManager.this.mSearchGeneration;
+        }
+
+        private void finish(@Nullable List<PdfSearchMatch> matches) {
+            mMainHandler.post(() -> {
+                if (!isCancelled()) {
+                    mCallback.onSearchDone(matches);
+                }
+            });
+        }
     }
 }

@@ -23,9 +23,12 @@
 package com.github.douglasjunior.reactNativePdfRenderer.modules.content;
 
 import android.graphics.Bitmap;
+import android.graphics.RectF;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+
+import java.util.List;
 
 /** A page opened from a {@link PdfSession}. Close it before opening another one. */
 public abstract class PdfPage implements AutoCloseable {
@@ -40,6 +43,10 @@ public abstract class PdfPage implements AutoCloseable {
     /** Returns null when the device cannot read page content. */
     @Nullable
     public abstract PdfPageContent readContent();
+
+    /** One list of rectangles per match, in page points; null when the device cannot search. */
+    @Nullable
+    public abstract List<List<RectF>> search(@NonNull String query);
 
     @Override
     public abstract void close();

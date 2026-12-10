@@ -41,6 +41,9 @@ import com.facebook.react.viewmanagers.RNPdfRendererViewManagerDelegate;
 import com.facebook.react.viewmanagers.RNPdfRendererViewManagerInterface;
 import com.github.douglasjunior.reactNativePdfRenderer.PdfRendererViewManagerImpl;
 
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfSearchMatch;
+
+import java.util.List;
 import java.util.Map;
 
 @ReactModule(name = REACT_MODULE_NAME)
@@ -118,6 +121,15 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
         );
     }
 
+    @Override
+    public void onSearchResult(PdfRendererRecyclerView target, int requestId, @Nullable List<PdfSearchMatch> matches) {
+        int surfaceId = UIManagerHelper.getSurfaceId(mReactApplicationContext);
+        sendEvent(
+                target,
+                PdfRendererViewManagerImpl.createOnSearchResultEvent(surfaceId, target.getId(), requestId, matches)
+        );
+    }
+
     private void onError(PdfRendererRecyclerView target, String reason) {
         int surfaceId = UIManagerHelper.getSurfaceId(mReactApplicationContext);
         sendEvent(
@@ -159,5 +171,20 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
     @Override
     public void scrollToIndex(PdfRendererRecyclerView view, int index, String source) {
         view.scrollToIndex(index, source);
+    }
+
+    @Override
+    public void search(PdfRendererRecyclerView view, int requestId, String query, boolean highlight) {
+        view.search(requestId, query, highlight);
+    }
+
+    @Override
+    public void focusSearchMatch(PdfRendererRecyclerView view, int index) {
+        view.focusSearchMatch(index);
+    }
+
+    @Override
+    public void clearSearch(PdfRendererRecyclerView view) {
+        view.clearSearch();
     }
 }

@@ -40,6 +40,11 @@ import PdfRendererNative, {
   Commands,
   NativeParams,
 } from './specs/RNPdfRendererViewNativeComponent';
+import {
+  PdfRendererViewSearchMatch,
+  PdfRendererViewSearchOptions,
+  useSearch,
+} from './search';
 
 export type PdfRendererViewPropsType = {
   testID?: string;
@@ -171,6 +176,38 @@ export type PdfRendererViewRefType = {
    * @param index 0-based page index
    */
   scrollToIndex: (index: number) => void;
+  /**
+   * Searches the whole document for `query`, ignoring case, and resolves with every match
+   * in reading order. By default the matches are highlighted on the pages until
+   * `clearSearch` is called, another search starts or the document changes.
+   *
+   * Rejects with a `PdfRendererViewSearchError` whose `reason` is `'unsupported'` when this
+   * device cannot search, or `'cancelled'` when another search starts, `clearSearch` is
+   * called, the document changes or the view unmounts first.
+   *
+   * iOS, Android 15+ and Android 11-14 with recent Google Play system updates.
+   * Scanned pages have no text, so they never match.
+   *
+   * @param query text to look for
+   * @param options search options
+   */
+  search: (
+    query: string,
+    options?: PdfRendererViewSearchOptions,
+  ) => Promise<PdfRendererViewSearchMatch[]>;
+  /**
+   * Scrolls to a match of the last search, resetting the zoom first, and marks it with a
+   * stronger highlight. The scroll is skipped when `singlePage` is set.
+   *
+   * Does nothing when the index is out of range.
+   *
+   * @param index index in the array resolved by `search`
+   */
+  focusSearchMatch: (index: number) => void;
+  /**
+   * Removes the highlights of the last search and cancels it if it is still running.
+   */
+  clearSearch: () => void;
 };
 
 type OnPageChangeEventType = {
@@ -237,6 +274,24 @@ const PdfRendererView = (
     commandSource.current = source ?? '';
   }, [source]);
 
+  const params: NativeParams = useMemo(
+    () => ({
+      ...documentParams,
+      singlePage,
+      maxZoom,
+      password,
+    }),
+    [documentParams, singlePage, maxZoom, password],
+  );
+
+  const {
+    search,
+    focusSearchMatch,
+    clearSearch,
+    handleSearchResult,
+    cancelPendingSearch,
+  } = useSearch(nativeRef, params);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -246,8 +301,11 @@ const PdfRendererView = (
         }
         Commands.scrollToIndex(nativeRef.current, index, commandSource.current);
       },
+      search,
+      focusSearchMatch,
+      clearSearch,
     }),
-    [],
+    [search, focusSearchMatch, clearSearch],
   );
 
   const viewStyles: StyleProp<ViewStyle> = useMemo(
@@ -278,6 +336,7 @@ const PdfRendererView = (
 
   const handleError = useCallback(
     (event: NativeSyntheticEvent<{ reason?: string }>) => {
+      cancelPendingSearch();
       if (!onError && __DEV__) {
         console.warn(
           'react-native-pdf-renderer: An error occurred while rendering the PDF.',
@@ -290,7 +349,7 @@ const PdfRendererView = (
           event.nativeEvent?.reason === 'password' ? 'password' : 'invalid',
       });
     },
-    [onError],
+    [onError, cancelPendingSearch],
   );
 
   const handleLinkPress = useCallback(
@@ -298,16 +357,6 @@ const PdfRendererView = (
       onLinkPress?.({ url: event.nativeEvent.url });
     },
     [onLinkPress],
-  );
-
-  const params: NativeParams = useMemo(
-    () => ({
-      ...documentParams,
-      singlePage,
-      maxZoom,
-      password,
-    }),
-    [documentParams, singlePage, maxZoom, password],
   );
 
   return (
@@ -323,12 +372,14 @@ const PdfRendererView = (
       onScaleChange={handleScaleChange}
       onError={handleError}
       onLinkPress={handleLinkPress}
+      onSearchResult={handleSearchResult}
       // old architecture events for iOS, because iOS require unique names
       // @ts-ignore
       onRnPdfPageChange={handlePageChange}
       onRnPdfScaleChange={handleScaleChange}
       onRnPdfError={handleError}
       onRnPdfLinkPress={handleLinkPress}
+      onRnPdfSearchResult={handleSearchResult}
     />
   );
 };

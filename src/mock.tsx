@@ -32,7 +32,16 @@ const PdfRendererViewMock = (
   props: PdfRendererViewPropsType,
   ref: React.ForwardedRef<PdfRendererViewRefType>,
 ) => {
-  useImperativeHandle(ref, () => ({ scrollToIndex: () => undefined }), []);
+  useImperativeHandle(
+    ref,
+    () => ({
+      scrollToIndex: () => undefined,
+      search: () => Promise.resolve([]),
+      focusSearchMatch: () => undefined,
+      clearSearch: () => undefined,
+    }),
+    [],
+  );
 
   return <View testID={props.testID} style={props.style} />;
 };

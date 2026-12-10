@@ -28,5 +28,6 @@ On Android 11–14, `PdfRendererPreV` has not been tested on a real device yet.
 | **External links** (`onLinkPress({ url })`; the library never opens the URL itself) | **15+:** supported.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported. The event arrives about 350 ms after the tap, because PDFKit first waits to rule out a double tap (zoom). |
 | **`testID`** (as `resource-id` / accessibility identifier) | **7+:** supported. | **16.4+:** supported. |
 | **Password-protected PDFs** (`password`) | **15+:** supported.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported; `onError` with `reason: 'password'`. | **16.4+:** supported. |
+| **Text search** (`search`, `focusSearchMatch`, `clearSearch`) | **15+:** supported, with highlights.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported; `search` rejects with `reason: 'unsupported'`. | **16.4+:** supported, with highlights. |
 | **Text selection and copy** (`selectable`) | Not supported. | **16.4+:** supported, on by default. |
 | **Document outline** (bookmarks) | Not supported. | Not supported. |

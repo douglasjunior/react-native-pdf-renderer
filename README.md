@@ -325,9 +325,31 @@ const App = () => {
 export default App;
 ```
 
+Searching the document:
+
+```tsx
+import { PdfRendererViewSearchError } from 'react-native-pdf-renderer';
+
+const search = async (query: string) => {
+  try {
+    const matches = await pdfRef.current?.search(query);
+    if (matches?.length) {
+      pdfRef.current?.focusSearchMatch(0);
+    }
+  } catch (error) {
+    if (error instanceof PdfRendererViewSearchError && error.reason === 'unsupported') {
+      // Hide the search UI on this device.
+    }
+  }
+};
+```
+
 | Method | Type | Description |
 |---|---|---|
 | `scrollToIndex` | `(index: number) => void` | Scrolls to the page at `index`, resetting the zoom first. The index is **zero-based**, the same `current` value reported by `onPageChange`: `0` is the first page and `total - 1` is the last one. Out-of-range indexes are silently ignored, and so is any call while `singlePage` is enabled. When called before the document finishes loading (e.g. in a `useEffect` right after mount), the scroll is applied as soon as it loads. |
+| `search` | `(query: string, options?: { highlight?: boolean }) => Promise<PdfRendererViewSearchMatch[]>` | Searches the whole document for `query`, ignoring case, and resolves with every match in reading order: `{ page, rects }`, where `page` is zero-based and `rects` has one `{ x, y, width, height }` per line of the match, in PDF points from the top-left corner of the page as displayed (rotation included). Matches are highlighted until `clearSearch`, another search or a document change; pass `highlight: false` to skip that. Rejects with a `PdfRendererViewSearchError` whose `reason` is `'unsupported'` when the device cannot search, or `'cancelled'` when another search starts, `clearSearch` is called, the document changes or the view unmounts first. Called before the document finishes loading, it runs as soon as it loads. Scanned pages have no text, so they never match. Not available on every Android version: see [Feature Compatibility](./COMPATIBILITY.md). |
+| `focusSearchMatch` | `(index: number) => void` | Scrolls to the match at `index` of the array resolved by `search`, resetting the zoom first, and marks it with a stronger highlight. The scroll is skipped while `singlePage` is enabled. Out-of-range indexes are ignored. |
+| `clearSearch` | `() => void` | Removes the highlights of the last search and cancels it if it is still running. |
 
 ---
 
@@ -335,7 +357,7 @@ export default App;
 
 ### Feature Support per OS Version
 
-Links, screen reader access to the page content, annotations and password-protected PDFs depend on what the OS PDF engine offers, so some of them are not available on older Android versions. Text selection is available on iOS only. See [Feature Compatibility](./COMPATIBILITY.md) for the full list.
+Links, text search, screen reader access to the page content, annotations and password-protected PDFs depend on what the OS PDF engine offers, so some of them are not available on older Android versions. Text selection is available on iOS only. See [Feature Compatibility](./COMPATIBILITY.md) for the full list.
 
 > [!TIP]
 > If text selection or interactive document links are critical for your use case on every device, we recommend adding an action button to open the PDF in the platform's external system viewer.

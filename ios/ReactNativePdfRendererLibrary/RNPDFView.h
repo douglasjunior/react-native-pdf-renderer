@@ -40,13 +40,18 @@
 @property (nonatomic, copy) RCTBubblingEventBlock onRnPdfError;
 @property (nonatomic, copy) RCTBubblingEventBlock onRnPdfScaleChange;
 @property (nonatomic, copy) RCTBubblingEventBlock onRnPdfLinkPress;
+@property (nonatomic, copy) RCTBubblingEventBlock onRnPdfSearchResult;
 #endif
 
 FOUNDATION_EXPORT NSNotificationName const RNPDFViewErrorNotification;
 FOUNDATION_EXPORT NSNotificationName const RNPDFViewScaleChangeNotification;
 FOUNDATION_EXPORT NSNotificationName const RNPDFViewLinkPressNotification;
+FOUNDATION_EXPORT NSNotificationName const RNPDFViewSearchResultNotification;
 -(void) setDistanceBetweenPages:(NSNumber*) distance;
 -(void) setSelectable:(BOOL) selectable;
+-(void) search:(NSString*) query requestId:(NSInteger) requestId highlight:(BOOL) highlight;
+-(void) focusSearchMatch:(NSInteger) index;
+-(void) clearSearch;
 -(void) setParams:(NSDictionary*) params;
 -(void) scrollToIndex:(NSInteger) index;
 -(void) scrollToIndex:(NSInteger) index source:(NSString*) source;

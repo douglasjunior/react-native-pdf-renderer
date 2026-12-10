@@ -23,6 +23,7 @@
 package com.github.douglasjunior.reactNativePdfRenderer.modules.content;
 
 import android.graphics.Bitmap;
+import android.graphics.RectF;
 import android.graphics.pdf.PdfRenderer;
 import android.os.ParcelFileDescriptor;
 
@@ -30,6 +31,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import java.io.IOException;
+import java.util.List;
 
 /** Plain bitmap rendering, for devices without the PDF content APIs. */
 final class LegacyPdfSession extends PdfSession {
@@ -81,6 +83,12 @@ final class LegacyPdfSession extends PdfSession {
         @Nullable
         @Override
         public PdfPageContent readContent() {
+            return null;
+        }
+
+        @Nullable
+        @Override
+        public List<List<RectF>> search(@NonNull String query) {
             return null;
         }
 

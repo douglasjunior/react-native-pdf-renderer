@@ -23,12 +23,14 @@
 package com.github.douglasjunior.reactNativePdfRenderer.modules.content;
 
 import android.graphics.Bitmap;
+import android.graphics.RectF;
 import android.graphics.pdf.PdfRenderer;
 import android.graphics.pdf.RenderParams;
 import android.graphics.pdf.content.PdfPageGotoLinkContent;
 import android.graphics.pdf.content.PdfPageImageContent;
 import android.graphics.pdf.content.PdfPageLinkContent;
 import android.graphics.pdf.content.PdfPageTextContent;
+import android.graphics.pdf.models.PageMatchBounds;
 import android.graphics.pdf.models.selection.PageSelection;
 import android.graphics.pdf.models.selection.SelectionBoundary;
 import android.os.Build;
@@ -40,6 +42,7 @@ import androidx.annotation.RequiresApi;
 import androidx.annotation.RequiresExtension;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Android 15+: {@code PdfRenderer} with annotations, page content and passwords. */
@@ -131,6 +134,15 @@ final class PlatformPdfSession extends PdfSession {
         @Override
         public List<PdfPageLinkContent> getLinkContents() {
             return mPage.getLinkContents();
+        }
+
+        @Override
+        public List<List<RectF>> search(@NonNull String query) {
+            List<List<RectF>> matches = new ArrayList<>();
+            for (PageMatchBounds match : mPage.searchText(query)) {
+                matches.add(match.getBounds());
+            }
+            return matches;
         }
 
         @Override

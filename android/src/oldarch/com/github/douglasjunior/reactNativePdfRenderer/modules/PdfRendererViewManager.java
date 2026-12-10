@@ -38,7 +38,10 @@ import com.facebook.react.uimanager.annotations.ReactProp;
 import com.facebook.react.uimanager.events.Event;
 import com.github.douglasjunior.reactNativePdfRenderer.PdfRendererViewManagerImpl;
 
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfSearchMatch;
+
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecyclerView> implements PdfRendererRecyclerView.PdfRendererRecyclerViewListener {
@@ -113,6 +116,14 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
         int surfaceId = UIManagerHelper.getSurfaceId(target);
         sendEvent(
                 PdfRendererViewManagerImpl.createOnLinkPressEvent(surfaceId, target.getId(), url)
+        );
+    }
+
+    @Override
+    public void onSearchResult(PdfRendererRecyclerView target, int requestId, @Nullable List<PdfSearchMatch> matches) {
+        int surfaceId = UIManagerHelper.getSurfaceId(target);
+        sendEvent(
+                PdfRendererViewManagerImpl.createOnSearchResultEvent(surfaceId, target.getId(), requestId, matches)
         );
     }
 

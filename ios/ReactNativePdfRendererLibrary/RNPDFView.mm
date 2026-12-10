@@ -24,6 +24,7 @@
 //
 
 #import "RNPDFView.h"
+#import "RNPDFSearch.h"
 
 @interface RNPDFView () <PDFViewDelegate>
 -(void) wakeScaleTracking:(id) sender;
@@ -60,6 +61,12 @@
     NSString *_pendingScrollSource;
     BOOL _waitingForDocumentLayout;
     BOOL _selectable;
+    RNPDFSearch *_search;
+    void (^_pendingSearch)(void);
+    BOOL _documentLoading;
+    NSArray<PDFSelection*> *_searchMatches;
+    BOOL _searchHighlighted;
+    NSInteger _focusedSearchMatch;
     NSUInteger _documentLoad;
     NSUInteger _loadingPageCount;
     PDFPage *_initialPage;
@@ -69,6 +76,7 @@
 NSNotificationName const RNPDFViewErrorNotification = @"RNPDFViewErrorNotification";
 NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChangeNotification";
 NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNotification";
+NSNotificationName const RNPDFViewSearchResultNotification = @"RNPDFViewSearchResultNotification";
 
 -(instancetype) initWithFrame:(CGRect) frame {
     self = [super initWithFrame:frame];
@@ -76,6 +84,7 @@ NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNo
         // Links to URLs are reported to JavaScript instead of being opened by PDFKit.
         self.delegate = self;
         _selectable = YES;
+        _focusedSearchMatch = -1;
 
         _scaleTracker = [RNPDFScaleTracker new];
         _scaleTracker.view = self;
@@ -174,6 +183,8 @@ NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNo
 }
 
 -(void) failDocumentLoad:(NSUInteger) documentLoad reason:(NSString*) reason {
+    _documentLoading = NO;
+    _pendingSearch = nil;
     _loadingPageCount = 0;
     _waitingForDocumentLayout = NO;
     _initialPage = nil;
@@ -201,6 +212,7 @@ NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNo
     
     NSUInteger documentLoad = ++_documentLoad;
     _initialPage = nil;
+    [self clearSearch];
     if (source.length == 0 || (_pendingScrollSource.length > 0 && ![_pendingScrollSource isEqualToString:source])) {
         _pendingScrollIndex = nil;
         _pendingScrollSource = nil;
@@ -210,6 +222,7 @@ NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNo
         _pendingScrollSource = _source;
     }
     _waitingForDocumentLayout = _source.length > 0;
+    _documentLoading = _waitingForDocumentLayout;
 
     if (_waitingForDocumentLayout) {
         float maxZoom = maxZoomString != nil ? [maxZoomString floatValue] : 0;
@@ -245,10 +258,12 @@ NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNo
                 return;
             }
             self.document = pdfDocument;
+            self->_documentLoading = NO;
             [self applySelectable];
             self->_initialPage = initialPage;
             self->_initialPageMaxZoom = maxZoom;
             [self applyInitialPage];
+            [self runPendingSearch];
         });
         
       dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
@@ -347,6 +362,11 @@ NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNo
         return;
     }
 
+    [self resetZoom];
+    [self goToPageTop:[document pageAtIndex:index]];
+}
+
+-(void) resetZoom {
     CGFloat minScale = self.minScaleFactor;
     CGFloat fitScale = self.scaleFactorForSizeToFit;
     if (fitScale > 0 && fitScale != minScale) {
@@ -362,7 +382,6 @@ NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNo
     }
     self.scaleFactor = self.minScaleFactor;
     [self dispatchScaleChange];
-    [self goToPageTop:[document pageAtIndex:index]];
 }
 
 -(void) goToPageTop:(PDFPage*) page {
@@ -407,6 +426,100 @@ NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNo
     if (!_selectable) {
         [self clearSelection];
     }
+}
+
+#pragma mark - Search
+
+-(void) search:(NSString*) query requestId:(NSInteger) requestId highlight:(BOOL) highlight {
+    [self clearSearch];
+    __weak RNPDFView *weakSelf = self;
+    _pendingSearch = ^{
+        [weakSelf startSearch:query requestId:requestId highlight:highlight];
+    };
+    if (!_documentLoading) {
+        [self runPendingSearch];
+    }
+}
+
+-(void) runPendingSearch {
+    void (^search)(void) = _pendingSearch;
+    _pendingSearch = nil;
+    if (search != nil) {
+        search();
+    }
+}
+
+-(void) startSearch:(NSString*) query requestId:(NSInteger) requestId highlight:(BOOL) highlight {
+    PDFDocument *document = self.document;
+    if (document == nil) {
+        [self postSearchResult:requestId matches:@[]];
+        return;
+    }
+
+    __weak RNPDFView *weakSelf = self;
+    _search = [[RNPDFSearch alloc] initWithDocument:document];
+    [_search find:query completion:^(NSArray<PDFSelection*> *matches) {
+        [weakSelf finishSearch:requestId matches:matches highlight:highlight];
+    }];
+}
+
+-(void) finishSearch:(NSInteger) requestId matches:(NSArray<PDFSelection*>*) matches highlight:(BOOL) highlight {
+    _search = nil;
+    _searchMatches = matches;
+    _searchHighlighted = highlight;
+    [self updateSearchHighlights];
+    [self postSearchResult:requestId matches:[RNPDFSearch describeMatches:matches inDocument:self.document]];
+}
+
+-(void) postSearchResult:(NSInteger) requestId matches:(NSArray<NSDictionary*>*) matches {
+    [NSNotificationCenter.defaultCenter postNotificationName:RNPDFViewSearchResultNotification object:self userInfo:@{
+        @"requestId": @(requestId),
+        @"matches": matches,
+    }];
+}
+
+-(void) focusSearchMatch:(NSInteger) index {
+    if (index < 0 || (NSUInteger) index >= _searchMatches.count) {
+        return;
+    }
+
+    _focusedSearchMatch = index;
+    [self updateSearchHighlights];
+    if (self.displayMode == kPDFDisplaySinglePage) {
+        return;
+    }
+    [self resetZoom];
+    [self goToSelection:_searchMatches[index]];
+}
+
+-(void) clearSearch {
+    _pendingSearch = nil;
+    [_search cancel];
+    _search = nil;
+    _searchMatches = nil;
+    _searchHighlighted = NO;
+    _focusedSearchMatch = -1;
+    self.highlightedSelections = nil;
+}
+
+-(void) updateSearchHighlights {
+    if (!_searchHighlighted) {
+        self.highlightedSelections = nil;
+        return;
+    }
+
+    UIColor *matchColor = [UIColor colorWithRed:1 green:0.84 blue:0 alpha:0.35];
+    for (PDFSelection *selection in _searchMatches) {
+        selection.color = matchColor;
+    }
+    NSMutableArray<PDFSelection*> *highlights = [_searchMatches mutableCopy];
+    if (_focusedSearchMatch >= 0 && (NSUInteger) _focusedSearchMatch < _searchMatches.count) {
+        // A new selection object: PDFKit does not redraw a highlight whose color changed.
+        PDFSelection *focused = [_searchMatches[_focusedSearchMatch] copy];
+        focused.color = [UIColor colorWithRed:1 green:0.47 blue:0 alpha:0.5];
+        [highlights addObject:focused];
+    }
+    self.highlightedSelections = highlights;
 }
 
 -(void) setDistanceBetweenPages:(NSNumber*) distance {
