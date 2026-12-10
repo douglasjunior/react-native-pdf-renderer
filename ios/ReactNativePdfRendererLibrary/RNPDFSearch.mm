@@ -39,8 +39,10 @@ static NSString *const RNPDFFoundSelectionKey = @"PDFDocumentFoundSelection";
 
 @implementation RNPDFSearch {
     PDFDocument *_document;
+    NSString *_query;
     NSMutableArray<PDFSelection*> *_matches;
     void (^_completion)(NSArray<PDFSelection*> *matches);
+    BOOL _finding;
 }
 
 -(instancetype) initWithDocument:(PDFDocument*) document {
@@ -57,28 +59,48 @@ static NSString *const RNPDFFoundSelectionKey = @"PDFDocumentFoundSelection";
 
 -(void) find:(NSString*) query completion:(void (^)(NSArray<PDFSelection*> *matches)) completion {
     [self cancel];
+    _query = query;
     _matches = [NSMutableArray array];
     _completion = completion;
 
+    if (_document.isFinding) {
+        // A cancelled search is still ending: start after it, so none of its matches mix in.
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(previousFindDidEnd:)
+                                                   name:PDFDocumentDidEndFindNotification object:_document];
+        return;
+    }
+    [self beginFind];
+}
+
+-(void) previousFindDidEnd:(NSNotification*) notification {
+    [NSNotificationCenter.defaultCenter removeObserver:self name:PDFDocumentDidEndFindNotification object:_document];
+    [self beginFind];
+}
+
+-(void) beginFind {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:self selector:@selector(didFindMatch:) name:PDFDocumentDidFindMatchNotification object:_document];
     [center addObserver:self selector:@selector(didEndFind:) name:PDFDocumentDidEndFindNotification object:_document];
-    [_document beginFindString:query withOptions:NSCaseInsensitiveSearch];
+    _finding = YES;
+    [_document beginFindString:_query withOptions:NSCaseInsensitiveSearch];
 }
 
 -(void) cancel {
     if (_completion == nil) {
         return;
     }
+    BOOL finding = _finding;
     // Stop observing first: cancelling posts the end notification.
     [self stopObserving];
-    [_document cancelFindString];
+    if (finding) {
+        [_document cancelFindString];
+    }
 }
 
 -(void) stopObserving {
-    [NSNotificationCenter.defaultCenter removeObserver:self name:PDFDocumentDidFindMatchNotification object:_document];
-    [NSNotificationCenter.defaultCenter removeObserver:self name:PDFDocumentDidEndFindNotification object:_document];
+    [NSNotificationCenter.defaultCenter removeObserver:self];
     _completion = nil;
+    _finding = NO;
 }
 
 -(void) didFindMatch:(NSNotification*) notification {

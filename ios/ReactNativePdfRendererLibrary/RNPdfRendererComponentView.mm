@@ -99,7 +99,10 @@ using namespace facebook::react;
     self.eventEmitter.onLinkPress({ .url = std::string(url.UTF8String) });
 }
 
-- (void)pdfView:(RNPDFView *)view didFinishSearch:(NSInteger)requestId matches:(NSArray<RNPDFSearchMatch *> *)matches
+- (void)pdfView:(RNPDFView *)view
+    didFinishSearch:(NSInteger)requestId
+             status:(RNPDFSearchStatus)status
+            matches:(NSArray<RNPDFSearchMatch *> *)matches
 {
     if (!_eventEmitter) {
         return;
@@ -107,7 +110,7 @@ using namespace facebook::react;
 
     RNPdfRendererViewEventEmitter::OnSearchResult result{};
     result.requestId = static_cast<int>(requestId);
-    result.supported = true;
+    result.status = status == RNPDFSearchStatusFound ? "found" : "cancelled";
     for (RNPDFSearchMatch *match in matches) {
         result.matches.push_back([self searchResultMatch:match]);
     }
@@ -173,9 +176,9 @@ using namespace facebook::react;
     [_pdfView scrollToIndex:index source:source];
 }
 
-- (void)search:(NSInteger)requestId query:(NSString *)query highlight:(BOOL)highlight
+- (void)search:(NSInteger)requestId query:(NSString *)query highlight:(BOOL)highlight source:(NSString *)source
 {
-    [_pdfView search:query requestId:requestId highlight:highlight];
+    [_pdfView search:query requestId:requestId highlight:highlight source:source];
 }
 
 - (void)focusSearchMatch:(NSInteger)index

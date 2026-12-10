@@ -34,18 +34,15 @@ import java.util.List;
  * {@code PdfRenderer.Page} reports).
  */
 public final class PdfPageContent {
-    public final int pageIndex;
-    public final float pageWidth;
-    public final float pageHeight;
+    /** False when only the links were read. */
+    public final boolean includesText;
     public final List<TextBlock> textBlocks = new ArrayList<>();
     /** Image alternate texts. The platform does not say where the images are. */
     public final List<String> imageAltTexts = new ArrayList<>();
     public final List<Link> links = new ArrayList<>();
 
-    public PdfPageContent(int pageIndex, float pageWidth, float pageHeight) {
-        this.pageIndex = pageIndex;
-        this.pageWidth = pageWidth;
-        this.pageHeight = pageHeight;
+    PdfPageContent(boolean includesText) {
+        this.includesText = includesText;
     }
 
     /** Topmost link under a point in page coordinates, or null. */

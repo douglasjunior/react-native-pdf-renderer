@@ -20,7 +20,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-package com.github.douglasjunior.reactNativePdfRenderer.modules.content;
+package com.github.douglasjunior.reactNativePdfRenderer.modules.search;
 
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -29,62 +29,64 @@ import android.graphics.RectF;
 
 import androidx.annotation.Nullable;
 
-import java.util.Collections;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfSearchMatch;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfSearchResult;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfVisiblePage;
+
 import java.util.List;
 
 /** The matches of the last search, drawn over the visible pages they belong to. */
-public final class PdfSearchHighlights {
+final class PdfSearchHighlights {
     private final Paint mMatchPaint = new Paint();
     private final Paint mFocusedMatchPaint = new Paint();
     private final RectF mRect = new RectF();
-    private List<PdfSearchMatch> mMatches = Collections.emptyList();
+    @Nullable
+    private PdfSearchResult mResult;
     private boolean mVisible;
-    private int mFocusedIndex = -1;
+    @Nullable
+    private PdfSearchMatch mFocused;
 
-    public PdfSearchHighlights() {
+    PdfSearchHighlights() {
         mMatchPaint.setColor(Color.argb(90, 255, 214, 0));
         mFocusedMatchPaint.setColor(Color.argb(130, 255, 120, 0));
     }
 
-    public void set(List<PdfSearchMatch> matches, boolean visible) {
-        mMatches = matches;
+    void show(PdfSearchResult result, boolean visible) {
+        mResult = result;
         mVisible = visible;
-        mFocusedIndex = -1;
+        mFocused = null;
     }
 
-    public void clear() {
-        set(Collections.emptyList(), false);
+    void clear() {
+        mResult = null;
+        mFocused = null;
     }
 
     /** Marks the match at {@code index} and returns it, or null when out of range. */
     @Nullable
-    public PdfSearchMatch focus(int index) {
-        if (index < 0 || index >= mMatches.size()) return null;
+    PdfSearchMatch focus(int index) {
+        if (mResult == null || index < 0 || index >= mResult.matches.size()) return null;
 
-        mFocusedIndex = index;
-        return mMatches.get(index);
+        mFocused = mResult.matches.get(index);
+        return mFocused;
     }
 
-    public boolean isVisible() {
-        return mVisible && !mMatches.isEmpty();
+    boolean isVisible() {
+        return mVisible && mResult != null && !mResult.matches.isEmpty();
     }
 
-    public void draw(Canvas canvas, List<PdfVisiblePage> visiblePages) {
+    void draw(Canvas canvas, List<PdfVisiblePage> visiblePages) {
         if (!isVisible()) return;
 
-        for (var page : visiblePages) {
-            for (var i = 0; i < mMatches.size(); i++) {
-                var match = mMatches.get(i);
-                if (match.pageIndex != page.pageIndex) continue;
-
-                var paint = i == mFocusedIndex ? mFocusedMatchPaint : mMatchPaint;
-                drawMatch(canvas, page, match, paint);
+        for (PdfVisiblePage page : visiblePages) {
+            for (PdfSearchMatch match : mResult.matchesOnPage(page.pageIndex)) {
+                drawMatch(canvas, page, match, match == mFocused ? mFocusedMatchPaint : mMatchPaint);
             }
         }
     }
 
     private void drawMatch(Canvas canvas, PdfVisiblePage page, PdfSearchMatch match, Paint paint) {
-        for (var bounds : match.rects) {
+        for (RectF bounds : match.rects) {
             mRect.set(bounds);
             page.pageToHost.mapRect(mRect);
             canvas.drawRect(mRect, paint);

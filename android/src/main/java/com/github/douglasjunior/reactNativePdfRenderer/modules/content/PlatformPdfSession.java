@@ -23,7 +23,6 @@
 package com.github.douglasjunior.reactNativePdfRenderer.modules.content;
 
 import android.graphics.Bitmap;
-import android.graphics.RectF;
 import android.graphics.pdf.PdfRenderer;
 import android.graphics.pdf.RenderParams;
 import android.graphics.pdf.content.PdfPageGotoLinkContent;
@@ -42,7 +41,6 @@ import androidx.annotation.RequiresApi;
 import androidx.annotation.RequiresExtension;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 
 /** Android 15+: {@code PdfRenderer} with annotations, page content and passwords. */
@@ -54,9 +52,7 @@ final class PlatformPdfSession extends PdfSession {
 
     PlatformPdfSession(ParcelFileDescriptor fileDescriptor, @Nullable String password) throws IOException {
         super(fileDescriptor);
-        mRenderer = password == null
-                ? new PdfRenderer(fileDescriptor)
-                : new PdfRenderer(fileDescriptor, PdfRenderOptions.createLoadParams(password));
+        mRenderer = new PdfRenderer(fileDescriptor, PdfRenderOptions.createLoadParams(password));
     }
 
     @Override
@@ -67,7 +63,7 @@ final class PlatformPdfSession extends PdfSession {
     @NonNull
     @Override
     public PdfPage openPage(int index) {
-        return new Page(mRenderer.openPage(index), mRenderParams);
+        return new ContentPdfPage(new PageApi(mRenderer.openPage(index)), mRenderParams);
     }
 
     @Override
@@ -75,18 +71,11 @@ final class PlatformPdfSession extends PdfSession {
         mRenderer.close();
     }
 
-    private static final class Page extends PdfPage implements PdfPageContentExtractor.Source {
+    private static final class PageApi implements ContentPageApi {
         private final PdfRenderer.Page mPage;
-        private final RenderParams mRenderParams;
 
-        Page(PdfRenderer.Page page, RenderParams renderParams) {
+        PageApi(PdfRenderer.Page page) {
             mPage = page;
-            mRenderParams = renderParams;
-        }
-
-        @Override
-        public int getIndex() {
-            return mPage.getIndex();
         }
 
         @Override
@@ -100,14 +89,8 @@ final class PlatformPdfSession extends PdfSession {
         }
 
         @Override
-        public void render(@NonNull Bitmap bitmap) {
-            mPage.render(bitmap, null, null, mRenderParams);
-        }
-
-        @Nullable
-        @Override
-        public PdfPageContent readContent() {
-            return PdfPageContentExtractor.extract(this);
+        public void render(Bitmap bitmap, RenderParams params) {
+            mPage.render(bitmap, null, null, params);
         }
 
         @Override
@@ -137,12 +120,8 @@ final class PlatformPdfSession extends PdfSession {
         }
 
         @Override
-        public List<List<RectF>> search(@NonNull String query) {
-            List<List<RectF>> matches = new ArrayList<>();
-            for (PageMatchBounds match : mPage.searchText(query)) {
-                matches.add(match.getBounds());
-            }
-            return matches;
+        public List<PageMatchBounds> searchText(String query) {
+            return mPage.searchText(query);
         }
 
         @Override

@@ -25,7 +25,6 @@ import { NativeSyntheticEvent } from 'react-native';
 
 import PdfRendererNative, {
   Commands,
-  NativeParams,
 } from './specs/RNPdfRendererViewNativeComponent';
 
 /** One occurrence of the query, in reading order. */
@@ -58,8 +57,8 @@ export type PdfRendererViewSearchErrorReason = 'unsupported' | 'cancelled';
 export class PdfRendererViewSearchError extends Error {
   /**
    * - `'unsupported'`: this device cannot search.
-   * - `'cancelled'`: a new search started, `clearSearch` was called, the document changed
-   *   or the view was unmounted before the search finished.
+   * - `'cancelled'`: a new search started, `clearSearch` was called, the document changed,
+   *   reloaded or failed to open, or the view was unmounted before the search finished.
    */
   readonly reason: PdfRendererViewSearchErrorReason;
 
@@ -76,13 +75,8 @@ export class PdfRendererViewSearchError extends Error {
 
 type SearchResultEventType = {
   requestId: number;
-  supported: boolean;
-  matches: ReadonlyArray<
-    Readonly<{
-      page: number;
-      rects: ReadonlyArray<Readonly<PdfRendererViewSearchRect>>;
-    }>
-  >;
+  status: string;
+  matches: PdfRendererViewSearchMatch[];
 };
 
 type PendingSearch = {
@@ -94,39 +88,52 @@ type NativeRef = RefObject<React.ComponentRef<typeof PdfRendererNative> | null>;
 
 /**
  * Native commands cannot return values: each search sends a request id and the native view
- * answers with an `onSearchResult` event carrying it. Only the latest search is kept: the
- * native view cancels the previous one and so does this hook.
+ * answers every request with one `onSearchResult` event carrying it, also when the request
+ * is cancelled. The request names the document it was made for, so the native view can wait
+ * for that document when the command arrives before the props that open it.
  */
-export const useSearch = (nativeRef: NativeRef, params: NativeParams) => {
+export const useSearch = (
+  nativeRef: NativeRef,
+  commandSource: RefObject<string>,
+) => {
   const nextRequestId = useRef(1);
-  const pendingSearch = useRef<{ requestId: number } & PendingSearch>(null);
+  const pendingSearches = useRef(new Map<number, PendingSearch>());
 
-  const cancelPendingSearch = useCallback(() => {
-    pendingSearch.current?.reject(new PdfRendererViewSearchError('cancelled'));
-    pendingSearch.current = null;
+  useEffect(() => {
+    const searches = pendingSearches.current;
+    return () => {
+      searches.forEach(pending =>
+        pending.reject(new PdfRendererViewSearchError('cancelled')),
+      );
+      searches.clear();
+    };
   }, []);
-
-  useEffect(() => cancelPendingSearch, [params, cancelPendingSearch]);
 
   const search = useCallback(
     (query: string, { highlight = true }: PdfRendererViewSearchOptions = {}) =>
       new Promise<PdfRendererViewSearchMatch[]>((resolve, reject) => {
-        cancelPendingSearch();
-        if (!nativeRef.current) {
+        const view = nativeRef.current;
+        if (!view) {
           reject(new PdfRendererViewSearchError('cancelled'));
           return;
         }
         if (query.length === 0) {
-          Commands.clearSearch(nativeRef.current);
+          Commands.clearSearch(view);
           resolve([]);
           return;
         }
 
         const requestId = nextRequestId.current++;
-        pendingSearch.current = { requestId, resolve, reject };
-        Commands.search(nativeRef.current, requestId, query, highlight);
+        pendingSearches.current.set(requestId, { resolve, reject });
+        Commands.search(
+          view,
+          requestId,
+          query,
+          highlight,
+          commandSource.current,
+        );
       }),
-    [nativeRef, cancelPendingSearch],
+    [nativeRef, commandSource],
   );
 
   const focusSearchMatch = useCallback(
@@ -139,50 +146,35 @@ export const useSearch = (nativeRef: NativeRef, params: NativeParams) => {
   );
 
   const clearSearch = useCallback(() => {
-    cancelPendingSearch();
     if (nativeRef.current) {
       Commands.clearSearch(nativeRef.current);
     }
-  }, [nativeRef, cancelPendingSearch]);
+  }, [nativeRef]);
 
   const handleSearchResult = useCallback(
     (event: NativeSyntheticEvent<SearchResultEventType>) => {
-      const { requestId, supported, matches } = event.nativeEvent;
-      const pending = pendingSearch.current;
-      if (pending?.requestId !== requestId) {
+      const { requestId, status, matches } = event.nativeEvent;
+      const pending = pendingSearches.current.get(requestId);
+      if (!pending) {
         return;
       }
 
-      pendingSearch.current = null;
-      if (!supported) {
-        pending.reject(new PdfRendererViewSearchError('unsupported'));
-        return;
+      pendingSearches.current.delete(requestId);
+      if (status === 'found') {
+        pending.resolve(matches);
+      } else {
+        pending.reject(
+          new PdfRendererViewSearchError(
+            status === 'unsupported' ? 'unsupported' : 'cancelled',
+          ),
+        );
       }
-
-      pending.resolve(
-        matches.map(match => ({
-          page: match.page,
-          rects: match.rects.map(rect => ({ ...rect })),
-        })),
-      );
     },
     [],
   );
 
   return useMemo(
-    () => ({
-      search,
-      focusSearchMatch,
-      clearSearch,
-      handleSearchResult,
-      cancelPendingSearch,
-    }),
-    [
-      search,
-      focusSearchMatch,
-      clearSearch,
-      handleSearchResult,
-      cancelPendingSearch,
-    ],
+    () => ({ search, focusSearchMatch, clearSearch, handleSearchResult }),
+    [search, focusSearchMatch, clearSearch, handleSearchResult],
   );
 };

@@ -24,9 +24,9 @@
 //
 
 #import "RNPDFView.h"
-#import "RNPDFSearch.h"
+#import "RNPDFSearchController.h"
 
-@interface RNPDFView () <PDFViewDelegate>
+@interface RNPDFView () <PDFViewDelegate, RNPDFSearchHost>
 -(void) wakeScaleTracking:(id) sender;
 -(void) onScaleFrame;
 @end
@@ -61,12 +61,10 @@
     NSString *_pendingScrollSource;
     BOOL _waitingForDocumentLayout;
     BOOL _selectable;
-    RNPDFSearch *_search;
-    void (^_pendingSearch)(void);
+    RNPDFSearchController *_search;
+    /// The gestures `selectable = NO` turned off, with the state to restore. Weak keys: PDFKit replaces them.
+    NSMapTable<UIGestureRecognizer*, NSNumber*> *_disabledSelectionGestures;
     BOOL _documentLoading;
-    NSArray<PDFSelection*> *_searchMatches;
-    BOOL _searchHighlighted;
-    NSInteger _focusedSearchMatch;
     NSUInteger _documentLoad;
     NSUInteger _loadingPageCount;
     PDFPage *_initialPage;
@@ -79,8 +77,9 @@
         // Links to URLs are reported to JavaScript instead of being opened by PDFKit.
         self.delegate = self;
         _selectable = YES;
+        _disabledSelectionGestures = [NSMapTable weakToStrongObjectsMapTable];
         _source = @"";
-        _focusedSearchMatch = -1;
+        _search = [[RNPDFSearchController alloc] initWithHost:self];
 
         _scaleTracker = [RNPDFScaleTracker new];
         _scaleTracker.view = self;
@@ -185,7 +184,7 @@
 
 -(void) failDocumentLoad:(NSUInteger) documentLoad reason:(NSString*) reason {
     _documentLoading = NO;
-    _pendingSearch = nil;
+    [_search sourceDidFail];
     _loadingPageCount = 0;
     _waitingForDocumentLayout = NO;
     _initialPage = nil;
@@ -216,7 +215,7 @@
     
     NSUInteger documentLoad = ++_documentLoad;
     _initialPage = nil;
-    [self clearSearch];
+    [_search sourceWillChange:source];
     if (source.length == 0 || (_pendingScrollSource.length > 0 && ![_pendingScrollSource isEqualToString:source])) {
         _pendingScrollIndex = nil;
         _pendingScrollSource = nil;
@@ -258,7 +257,7 @@
             self->_initialPage = initialPage;
             self->_initialPageMaxZoom = maxZoom;
             [self applyInitialPage];
-            [self runPendingSearch];
+            [self->_search sourceDidLoad];
         });
         
       dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
@@ -305,6 +304,7 @@
         self.document = nil;
         self.displayMode = displayMode;
         [self dispatchScaleChange];
+        [_search sourceDidLoad];
     }
 }
 
@@ -409,105 +409,67 @@
 
 // Text selection comes from the text interaction gestures PDFKit installs on its document view,
 // started by a long press. Links, zoom and scrolling use other gestures, so they keep working.
+// PDFKit enables and disables some of these gestures itself: turning selection back on restores
+// the state each gesture had, instead of enabling all of them.
 -(void) applySelectable {
-    for (UIGestureRecognizer *gesture in self.documentView.gestureRecognizers) {
-        gesture.enabled = _selectable;
+    if (_selectable) {
+        for (UIGestureRecognizer *gesture in _disabledSelectionGestures) {
+            gesture.enabled = [[_disabledSelectionGestures objectForKey:gesture] boolValue];
+        }
+        [_disabledSelectionGestures removeAllObjects];
+        return;
     }
+
+    for (UIGestureRecognizer *gesture in [self selectionGestures]) {
+        if ([_disabledSelectionGestures objectForKey:gesture] == nil) {
+            [_disabledSelectionGestures setObject:@(gesture.enabled) forKey:gesture];
+        }
+        gesture.enabled = NO;
+    }
+    [self clearSelection];
+}
+
+-(NSArray<UIGestureRecognizer*>*) selectionGestures {
+    NSMutableArray<UIGestureRecognizer*> *gestures = [NSMutableArray arrayWithArray:self.documentView.gestureRecognizers ?: @[]];
     for (UIGestureRecognizer *gesture in self.gestureRecognizers) {
         if ([gesture isKindOfClass:UILongPressGestureRecognizer.class]) {
-            gesture.enabled = _selectable;
+            [gestures addObject:gesture];
         }
     }
-    if (!_selectable) {
-        [self clearSelection];
-    }
+    return gestures;
 }
 
 #pragma mark - Search
 
--(void) search:(NSString*) query requestId:(NSInteger) requestId highlight:(BOOL) highlight {
-    [self clearSearch];
-    __weak RNPDFView *weakSelf = self;
-    _pendingSearch = ^{
-        [weakSelf startSearch:query requestId:requestId highlight:highlight];
-    };
-    if (!_documentLoading) {
-        [self runPendingSearch];
-    }
-}
-
--(void) runPendingSearch {
-    void (^search)(void) = _pendingSearch;
-    _pendingSearch = nil;
-    if (search != nil) {
-        search();
-    }
-}
-
--(void) startSearch:(NSString*) query requestId:(NSInteger) requestId highlight:(BOOL) highlight {
-    PDFDocument *document = self.document;
-    if (document == nil) {
-        [self.eventDelegate pdfView:self didFinishSearch:requestId matches:@[]];
-        return;
-    }
-
-    __weak RNPDFView *weakSelf = self;
-    _search = [[RNPDFSearch alloc] initWithDocument:document];
-    [_search find:query completion:^(NSArray<PDFSelection*> *matches) {
-        [weakSelf finishSearch:requestId matches:matches highlight:highlight];
-    }];
-}
-
--(void) finishSearch:(NSInteger) requestId matches:(NSArray<PDFSelection*>*) matches highlight:(BOOL) highlight {
-    _search = nil;
-    _searchMatches = matches;
-    _searchHighlighted = highlight;
-    [self updateSearchHighlights];
-    [self.eventDelegate pdfView:self didFinishSearch:requestId matches:[RNPDFSearch matchesFromSelections:matches inDocument:self.document]];
+-(void) search:(NSString*) query requestId:(NSInteger) requestId highlight:(BOOL) highlight source:(NSString*) source {
+    [_search search:query requestId:requestId highlight:highlight source:source];
 }
 
 -(void) focusSearchMatch:(NSInteger) index {
-    if (index < 0 || (NSUInteger) index >= _searchMatches.count) {
-        return;
-    }
-
-    _focusedSearchMatch = index;
-    [self updateSearchHighlights];
-    if (self.displayMode == kPDFDisplaySinglePage) {
+    PDFSelection *match = [_search focusMatchAtIndex:index];
+    if (match == nil || self.displayMode == kPDFDisplaySinglePage) {
         return;
     }
     [self resetZoom];
-    [self goToSelection:_searchMatches[index]];
+    [self goToSelection:match];
 }
 
 -(void) clearSearch {
-    _pendingSearch = nil;
-    [_search cancel];
-    _search = nil;
-    _searchMatches = nil;
-    _searchHighlighted = NO;
-    _focusedSearchMatch = -1;
-    self.highlightedSelections = nil;
+    [_search clear];
 }
 
--(void) updateSearchHighlights {
-    if (!_searchHighlighted) {
-        self.highlightedSelections = nil;
-        return;
-    }
+#pragma mark - RNPDFSearchHost
 
-    UIColor *matchColor = [UIColor colorWithRed:1 green:0.84 blue:0 alpha:0.35];
-    for (PDFSelection *selection in _searchMatches) {
-        selection.color = matchColor;
-    }
-    NSMutableArray<PDFSelection*> *highlights = [_searchMatches mutableCopy];
-    if (_focusedSearchMatch >= 0 && (NSUInteger) _focusedSearchMatch < _searchMatches.count) {
-        // A new selection object: PDFKit does not redraw a highlight whose color changed.
-        PDFSelection *focused = [_searchMatches[_focusedSearchMatch] copy];
-        focused.color = [UIColor colorWithRed:1 green:0.47 blue:0 alpha:0.5];
-        [highlights addObject:focused];
-    }
-    self.highlightedSelections = highlights;
+-(NSString*) searchSource {
+    return _source;
+}
+
+-(BOOL) isLoadingSource {
+    return _documentLoading;
+}
+
+-(void) searchDidFinish:(NSInteger) requestId status:(RNPDFSearchStatus) status matches:(NSArray<RNPDFSearchMatch*>*) matches {
+    [self.eventDelegate pdfView:self didFinishSearch:requestId status:status matches:matches];
 }
 
 -(void) setDistanceBetweenPages:(CGFloat) distance {

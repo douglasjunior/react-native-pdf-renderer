@@ -22,10 +22,8 @@
 
 package com.github.douglasjunior.reactNativePdfRenderer.modules.content;
 
-import android.os.Build;
+import android.annotation.SuppressLint;
 import android.os.ParcelFileDescriptor;
-import android.os.ext.SdkExtensions;
-import android.text.TextUtils;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -51,28 +49,16 @@ public abstract class PdfSession implements Closeable {
      *                           or not supported on this device
      * @throws IOException       when the file cannot be read or is not a valid PDF
      */
+    // PdfSupport checks both the API level and the S extension, which lint cannot follow.
+    @SuppressLint("NewApi")
     @NonNull
     public static PdfSession open(@NonNull File file, @Nullable String password) throws IOException {
-        try {
-            return create(file, null);
-        } catch (SecurityException e) {
-            if (TextUtils.isEmpty(password) || !PdfSupport.isContentAvailable()) {
-                throw e;
-            }
-            return create(file, password);
-        }
-    }
-
-    @NonNull
-    private static PdfSession create(File file, @Nullable String password) throws IOException {
         ParcelFileDescriptor fileDescriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
-                    && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= PdfSupport.S_EXT_PDF_CONTENT) {
+            if (PdfSupport.isPlatformContentAvailable()) {
                 return new PlatformPdfSession(fileDescriptor, password);
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                    && SdkExtensions.getExtensionVersion(Build.VERSION_CODES.S) >= PdfSupport.S_EXT_PDF_CONTENT) {
+            if (PdfSupport.isPreVAvailable()) {
                 return new PreVPdfSession(fileDescriptor, password);
             }
             return new LegacyPdfSession(fileDescriptor);

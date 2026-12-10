@@ -32,6 +32,7 @@ import android.view.accessibility.AccessibilityEvent;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.view.AccessibilityDelegateCompat;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat;
 import androidx.customview.widget.ExploreByTouchHelper;
 
@@ -65,6 +66,8 @@ public final class PdfAccessibilityHelper extends ExploreByTouchHelper {
     @Nullable
     private final AccessibilityDelegateCompat mOriginal;
     private final List<PdfVisiblePage> mPages = new ArrayList<>();
+    private final Runnable mInvalidateContent = this::invalidateContentNow;
+    private boolean mInvalidatePosted;
 
     public PdfAccessibilityHelper(@NonNull View hostView, Host host, PdfContentManager content,
                                   @Nullable AccessibilityDelegateCompat original) {
@@ -103,6 +106,19 @@ public final class PdfAccessibilityHelper extends ExploreByTouchHelper {
         return super.performAccessibilityAction(host, action, args);
     }
 
+    /** Tells accessibility services the content changed, at most once per frame. */
+    public void invalidateContent() {
+        if (mInvalidatePosted) return;
+
+        mInvalidatePosted = true;
+        ViewCompat.postOnAnimation(mHostView, mInvalidateContent);
+    }
+
+    private void invalidateContentNow() {
+        mInvalidatePosted = false;
+        invalidateRoot();
+    }
+
     @Override
     protected int getVirtualViewAt(float x, float y) {
         mHost.collectVisiblePages(mPages);
@@ -139,6 +155,8 @@ public final class PdfAccessibilityHelper extends ExploreByTouchHelper {
     protected void onPopulateNodeForVirtualView(int virtualViewId, @NonNull AccessibilityNodeInfoCompat node) {
         int pageIndex = virtualViewId / IDS_PER_PAGE;
         int item = virtualViewId % IDS_PER_PAGE;
+        // Services refresh a node on their own, after scrolls and zooms: use where the page is now.
+        mHost.collectVisiblePages(mPages);
         PdfVisiblePage page = findVisiblePage(pageIndex);
         PdfPageContent content = mContent.get(pageIndex);
 

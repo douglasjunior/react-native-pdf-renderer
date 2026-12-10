@@ -46,9 +46,10 @@ type LinkPressEventPayload = {
 };
 
 // Codegen only accepts inline object literals and `T[]` arrays in event payloads.
+// `status` is 'found', 'unsupported' or 'cancelled': every request gets exactly one.
 type SearchResultEventPayload = {
   requestId: CodegenTypes.Int32;
-  supported: boolean;
+  status: string;
   matches: {
     page: CodegenTypes.Int32;
     rects: {
@@ -87,6 +88,7 @@ interface NativeCommands {
     requestId: CodegenTypes.Int32,
     query: string,
     highlight: boolean,
+    source: string,
   ) => void;
   focusSearchMatch: (
     viewRef: React.ElementRef<HostComponent<NativeProps>>,

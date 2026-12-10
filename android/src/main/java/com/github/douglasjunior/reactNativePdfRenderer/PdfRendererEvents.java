@@ -32,7 +32,10 @@ import com.facebook.react.bridge.WritableArray;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.uimanager.events.Event;
 import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfSearchMatch;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfSearchResult;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.search.PdfSearchStatus;
 
+import java.util.Collections;
 import java.util.List;
 
 /** The events of the native view, with the payloads declared in the component spec. */
@@ -45,40 +48,39 @@ final class PdfRendererEvents {
         var data = Arguments.createMap();
         data.putInt("position", position);
         data.putInt("total", total);
-        return new PdfRendererEvent(surfaceId, viewId, "onPageChange", data);
+        return new PdfRendererEvent(surfaceId, viewId, "onPageChange", data, true);
     }
 
     static Event<?> scaleChange(int surfaceId, int viewId, float scale) {
         var data = Arguments.createMap();
         data.putDouble("scale", scale);
-        return new PdfRendererEvent(surfaceId, viewId, "onScaleChange", data);
+        return new PdfRendererEvent(surfaceId, viewId, "onScaleChange", data, true);
     }
 
     static Event<?> linkPress(int surfaceId, int viewId, String url) {
         var data = Arguments.createMap();
         data.putString("url", url);
-        return new PdfRendererEvent(surfaceId, viewId, "onLinkPress", data);
+        return new PdfRendererEvent(surfaceId, viewId, "onLinkPress", data, false);
     }
 
     static Event<?> error(int surfaceId, int viewId, String reason) {
         var data = Arguments.createMap();
         data.putString("reason", reason);
-        return new PdfRendererEvent(surfaceId, viewId, "onError", data);
+        return new PdfRendererEvent(surfaceId, viewId, "onError", data, false);
     }
 
-    /** {@code matches} is null when the device cannot search. */
-    static Event<?> searchResult(int surfaceId, int viewId, int requestId, @Nullable List<PdfSearchMatch> matches) {
+    /** Builds one map per match: call it off the main thread for large results. */
+    static Event<?> searchResult(int surfaceId, int viewId, int requestId, PdfSearchStatus status,
+                                 @Nullable PdfSearchResult result) {
         var data = Arguments.createMap();
         data.putInt("requestId", requestId);
-        data.putBoolean("supported", matches != null);
-        data.putArray("matches", toMatchArray(matches));
-        return new PdfRendererEvent(surfaceId, viewId, "onSearchResult", data);
+        data.putString("status", status.value);
+        data.putArray("matches", toMatchArray(result == null ? Collections.emptyList() : result.matches));
+        return new PdfRendererEvent(surfaceId, viewId, "onSearchResult", data, false);
     }
 
-    private static WritableArray toMatchArray(@Nullable List<PdfSearchMatch> matches) {
+    private static WritableArray toMatchArray(List<PdfSearchMatch> matches) {
         var array = Arguments.createArray();
-        if (matches == null) return array;
-
         for (var match : matches) {
             var rects = Arguments.createArray();
             for (var rect : match.rects) {
@@ -101,14 +103,25 @@ final class PdfRendererEvents {
         return map;
     }
 
+    /**
+     * {@code coalesce}: React Native may drop this event for a newer one with the same name, which
+     * suits state changes (page, scale). Every search result, link press and error must arrive.
+     */
     private static final class PdfRendererEvent extends Event<PdfRendererEvent> {
         private final String mName;
         private final WritableMap mData;
+        private final boolean mCoalesce;
 
-        PdfRendererEvent(int surfaceId, int viewId, String name, WritableMap data) {
+        PdfRendererEvent(int surfaceId, int viewId, String name, WritableMap data, boolean coalesce) {
             super(surfaceId, viewId);
             mName = name;
             mData = data;
+            mCoalesce = coalesce;
+        }
+
+        @Override
+        public boolean canCoalesce() {
+            return mCoalesce;
         }
 
         @NonNull

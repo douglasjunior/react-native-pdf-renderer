@@ -183,7 +183,7 @@ export type PdfRendererViewRefType = {
    *
    * Rejects with a `PdfRendererViewSearchError` whose `reason` is `'unsupported'` when this
    * device cannot search, or `'cancelled'` when another search starts, `clearSearch` is
-   * called, the document changes or the view unmounts first.
+   * called, the document changes, reloads or fails to open, or the view unmounts first.
    *
    * iOS, Android 15+ and Android 11-14 with recent Google Play system updates.
    * Scanned pages have no text, so they never match.
@@ -284,13 +284,8 @@ const PdfRendererView = (
     [documentParams, singlePage, maxZoom, password],
   );
 
-  const {
-    search,
-    focusSearchMatch,
-    clearSearch,
-    handleSearchResult,
-    cancelPendingSearch,
-  } = useSearch(nativeRef, params);
+  const { search, focusSearchMatch, clearSearch, handleSearchResult } =
+    useSearch(nativeRef, commandSource);
 
   useImperativeHandle(
     ref,
@@ -336,19 +331,19 @@ const PdfRendererView = (
 
   const handleError = useCallback(
     (event: NativeSyntheticEvent<{ reason: string }>) => {
-      cancelPendingSearch();
       if (!onError && __DEV__) {
         console.warn(
           'react-native-pdf-renderer: An error occurred while rendering the PDF.',
-          event.nativeEvent
+          event.nativeEvent,
         );
         return;
       }
       onError?.({
-        reason: event.nativeEvent.reason === 'password' ? 'password' : 'invalid',
+        reason:
+          event.nativeEvent.reason === 'password' ? 'password' : 'invalid',
       });
     },
-    [onError, cancelPendingSearch],
+    [onError],
   );
 
   const handleLinkPress = useCallback(

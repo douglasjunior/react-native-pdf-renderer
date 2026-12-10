@@ -40,9 +40,12 @@ public abstract class PdfPage implements AutoCloseable {
     /** Draws the page scaled to the bitmap, with its annotations when the device supports them. */
     public abstract void render(@NonNull Bitmap bitmap);
 
-    /** Returns null when the device cannot read page content. */
+    /**
+     * Reads the links and, with {@code includeText}, the text and image descriptions.
+     * Returns null when the device cannot read page content.
+     */
     @Nullable
-    public abstract PdfPageContent readContent();
+    public abstract PdfPageContent readContent(boolean includeText);
 
     /** One list of rectangles per match, in page points; null when the device cannot search. */
     @Nullable

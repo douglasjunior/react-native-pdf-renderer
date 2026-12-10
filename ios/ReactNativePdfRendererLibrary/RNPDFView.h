@@ -27,7 +27,7 @@
 #import <UIKit/UIKit.h>
 #import <PDFKit/PDFKit.h>
 
-#import "RNPDFSearch.h"
+#import "RNPDFSearchController.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -38,7 +38,7 @@ NS_ASSUME_NONNULL_BEGIN
 -(void) pdfView:(RNPDFView*) view didChangeScale:(CGFloat) scale;
 -(void) pdfView:(RNPDFView*) view didFailWithReason:(NSString*) reason;
 -(void) pdfView:(RNPDFView*) view didPressLink:(NSString*) url;
--(void) pdfView:(RNPDFView*) view didFinishSearch:(NSInteger) requestId matches:(NSArray<RNPDFSearchMatch*>*) matches;
+-(void) pdfView:(RNPDFView*) view didFinishSearch:(NSInteger) requestId status:(RNPDFSearchStatus) status matches:(NSArray<RNPDFSearchMatch*>*) matches;
 @end
 
 @interface RNPDFView: PDFView
@@ -54,7 +54,7 @@ NS_ASSUME_NONNULL_BEGIN
 -(void) setDistanceBetweenPages:(CGFloat) distance;
 -(void) setSelectable:(BOOL) selectable;
 -(void) scrollToIndex:(NSInteger) index source:(NSString*) source;
--(void) search:(NSString*) query requestId:(NSInteger) requestId highlight:(BOOL) highlight;
+-(void) search:(NSString*) query requestId:(NSInteger) requestId highlight:(BOOL) highlight source:(NSString*) source;
 -(void) focusSearchMatch:(NSInteger) index;
 -(void) clearSearch;
 

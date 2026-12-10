@@ -25,19 +25,22 @@ package com.github.douglasjunior.reactNativePdfRenderer.modules.content;
 import android.graphics.Matrix;
 import android.graphics.RectF;
 
-/** A page on screen, with the matrix that maps its PDF points to pixels of the page list. */
+/**
+ * A page on screen, with the matrix that maps its PDF points to pixels of the page list.
+ * Each page holder reuses one instance, updated on every query, so drawing allocates nothing.
+ */
 public final class PdfVisiblePage {
-    public final int pageIndex;
-    public final float pageWidth;
-    public final float pageHeight;
-    public final Matrix pageToHost;
+    public int pageIndex;
+    public float pageWidth;
+    public float pageHeight;
+    public final Matrix pageToHost = new Matrix();
     public final RectF hostBounds = new RectF();
 
-    public PdfVisiblePage(int pageIndex, float pageWidth, float pageHeight, Matrix pageToHost) {
+    /** Call after setting {@link #pageToHost}. */
+    public void update(int pageIndex, float pageWidth, float pageHeight) {
         this.pageIndex = pageIndex;
         this.pageWidth = pageWidth;
         this.pageHeight = pageHeight;
-        this.pageToHost = pageToHost;
         hostBounds.set(0, 0, pageWidth, pageHeight);
         pageToHost.mapRect(hostBounds);
     }

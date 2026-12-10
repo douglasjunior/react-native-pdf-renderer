@@ -31,20 +31,22 @@ import android.util.LruCache;
 import androidx.annotation.MainThread;
 import androidx.annotation.Nullable;
 
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.locks.Lock;
 
 /**
- * Reads page content off the main thread and caches it for the current document.
+ * Reads page content and searches the document off the main thread.
  * <p>
  * A renderer allows one open page at a time and pages are rendered on the main thread, so
- * both paths hold the same lock while a page is open. Content is read on one shared
- * background thread, one page per lock acquisition, so the main thread waits at most for
- * a single page.
+ * every path opens pages while holding the same fair lock, one page per acquisition: the main
+ * thread waits at most for the page being read.
+ * <p>
+ * Links are always read, because taps need them. Text and image descriptions are read only
+ * while an accessibility service is on, see {@link #setReadText}.
  */
 public final class PdfContentManager {
     private static final String TAG = "PdfContentManager";
@@ -60,15 +62,15 @@ public final class PdfContentManager {
     });
 
     public interface Listener {
-        void onPageContentReady(int pageIndex);
+        void onPageContentReady();
     }
 
     public interface SearchCallback {
-        /** {@code matches} is null when the device cannot search. */
-        void onSearchDone(@Nullable List<PdfSearchMatch> matches);
+        /** {@code result} is null when the device cannot search. */
+        void onSearchDone(@Nullable PdfSearchResult result);
     }
 
-    private final Object mLock;
+    private final Lock mLock;
     private final Listener mListener;
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
     private final LruCache<Integer, PdfPageContent> mCache = new LruCache<>(CACHE_PAGES);
@@ -77,11 +79,12 @@ public final class PdfContentManager {
     private volatile int mSearchGeneration;
     private volatile int mFirstVisible;
     private volatile int mLastVisible = Integer.MAX_VALUE;
+    private boolean mReadText;
     // Guarded by mLock.
     @Nullable
     private PdfSession mSession;
 
-    public PdfContentManager(Object sessionLock, Listener listener) {
+    public PdfContentManager(Lock sessionLock, Listener listener) {
         mLock = sessionLock;
         mListener = listener;
     }
@@ -93,14 +96,23 @@ public final class PdfContentManager {
     /** Must be called whenever the document changes or closes. */
     @MainThread
     public void setSession(@Nullable PdfSession session) {
-        synchronized (mLock) {
+        mLock.lock();
+        try {
             mSession = session;
             mGeneration++;
+        } finally {
+            mLock.unlock();
         }
         mFirstVisible = 0;
         mLastVisible = Integer.MAX_VALUE;
         mCache.evictAll();
         mPending.clear();
+    }
+
+    /** Reads text and image descriptions too, for accessibility services. Pages already read are upgraded on request. */
+    @MainThread
+    public void setReadText(boolean readText) {
+        mReadText = readText;
     }
 
     /** Ignored while the list has no laid-out items (both positions are -1 right after a source change). */
@@ -119,32 +131,45 @@ public final class PdfContentManager {
 
     @MainThread
     public void request(final int pageIndex) {
-        if (!isEnabled() || pageIndex < 0) return;
-        if (mCache.get(pageIndex) != null || mPending.contains(pageIndex)) return;
+        if (!isEnabled() || pageIndex < 0 || mPending.contains(pageIndex)) return;
+
+        PdfPageContent cached = mCache.get(pageIndex);
+        if (cached != null && (cached.includesText || !mReadText)) return;
+
         mPending.add(pageIndex);
         final int generation = mGeneration;
+        final boolean includeText = mReadText;
         EXECUTOR.execute(() -> {
-            PdfPageContent content = null;
-            if (pageIndex >= (long) mFirstVisible - PREFETCH_MARGIN && pageIndex <= (long) mLastVisible + PREFETCH_MARGIN) {
-                synchronized (mLock) {
-                    if (generation == mGeneration && mSession != null && pageIndex < mSession.getPageCount()) {
-                        try (PdfPage page = mSession.openPage(pageIndex)) {
-                            content = page.readContent();
-                        } catch (RuntimeException e) {
-                            Log.w(TAG, "Error reading the content of page " + pageIndex, e);
-                        }
-                    }
-                }
-            }
-            final PdfPageContent result = content;
+            final PdfPageContent content = isNearVisibleRange(pageIndex) ? read(generation, pageIndex, includeText) : null;
             mMainHandler.post(() -> {
                 if (generation != mGeneration) return;
                 mPending.remove(pageIndex);
-                if (result == null) return;
-                mCache.put(pageIndex, result);
-                mListener.onPageContentReady(pageIndex);
+                if (content == null) return;
+                mCache.put(pageIndex, content);
+                mListener.onPageContentReady();
             });
         });
+    }
+
+    private boolean isNearVisibleRange(int pageIndex) {
+        return pageIndex >= (long) mFirstVisible - PREFETCH_MARGIN && pageIndex <= (long) mLastVisible + PREFETCH_MARGIN;
+    }
+
+    @Nullable
+    private PdfPageContent read(int generation, int pageIndex, boolean includeText) {
+        mLock.lock();
+        try {
+            if (generation != mGeneration || mSession == null || pageIndex >= mSession.getPageCount()) return null;
+
+            try (PdfPage page = mSession.openPage(pageIndex)) {
+                return page.readContent(includeText);
+            }
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Error reading the content of page " + pageIndex, e);
+            return null;
+        } finally {
+            mLock.unlock();
+        }
     }
 
     /**
@@ -168,7 +193,7 @@ public final class PdfContentManager {
         private final int mDocumentGeneration;
         private final int mSearchGeneration;
         private final SearchCallback mCallback;
-        private final List<PdfSearchMatch> mMatches = new ArrayList<>();
+        private final PdfSearchResult.Builder mResult = new PdfSearchResult.Builder();
         private int mPageIndex;
 
         SearchTask(String query, int documentGeneration, int searchGeneration, SearchCallback callback) {
@@ -182,23 +207,24 @@ public final class PdfContentManager {
         public void run() {
             if (isCancelled()) return;
 
+            boolean supported;
             boolean hasNextPage;
-            synchronized (mLock) {
+            mLock.lock();
+            try {
                 if (mDocumentGeneration != mGeneration) return;
 
                 int pageCount = mSession == null ? 0 : mSession.getPageCount();
-                if (mPageIndex < pageCount && !searchPage(mPageIndex)) {
-                    finish(null);
-                    return;
-                }
+                supported = mPageIndex >= pageCount || searchPage(mPageIndex);
                 mPageIndex++;
-                hasNextPage = mPageIndex < pageCount;
+                hasNextPage = supported && mPageIndex < pageCount;
+            } finally {
+                mLock.unlock();
             }
 
             if (hasNextPage) {
                 EXECUTOR.execute(this);
             } else {
-                finish(mMatches);
+                finish(supported ? mResult.build() : null);
             }
         }
 
@@ -209,7 +235,7 @@ public final class PdfContentManager {
                 if (pageMatches == null) return false;
 
                 for (List<RectF> rects : pageMatches) {
-                    mMatches.add(new PdfSearchMatch(pageIndex, page.getWidth(), rects));
+                    mResult.add(new PdfSearchMatch(pageIndex, page.getWidth(), rects));
                 }
             } catch (RuntimeException e) {
                 Log.w(TAG, "Error searching page " + pageIndex, e);
@@ -221,10 +247,10 @@ public final class PdfContentManager {
             return mDocumentGeneration != mGeneration || mSearchGeneration != PdfContentManager.this.mSearchGeneration;
         }
 
-        private void finish(@Nullable List<PdfSearchMatch> matches) {
+        private void finish(@Nullable PdfSearchResult result) {
             mMainHandler.post(() -> {
                 if (!isCancelled()) {
-                    mCallback.onSearchDone(matches);
+                    mCallback.onSearchDone(result);
                 }
             });
         }

@@ -35,44 +35,24 @@ import androidx.annotation.RequiresExtension;
 
 import java.util.List;
 
-/**
- * Reads an open page into a {@link PdfPageContent}. {@code PdfRenderer.Page} and
- * {@code PdfRendererPreV.Page} expose the same methods, so both are read through {@link Source}.
- */
+/** Reads an open page into a {@link PdfPageContent}. */
 @RequiresExtension(extension = Build.VERSION_CODES.S, version = PdfSupport.S_EXT_PDF_CONTENT)
 final class PdfPageContentExtractor {
-
-    interface Source {
-        int getIndex();
-
-        int getWidth();
-
-        int getHeight();
-
-        List<PdfPageTextContent> getTextContents();
-
-        @Nullable
-        PageSelection selectContent(SelectionBoundary start, SelectionBoundary stop);
-
-        List<PdfPageImageContent> getImageContents();
-
-        List<PdfPageGotoLinkContent> getGotoLinks();
-
-        List<PdfPageLinkContent> getLinkContents();
-    }
 
     private PdfPageContentExtractor() {
     }
 
-    static PdfPageContent extract(Source page) {
-        PdfPageContent content = new PdfPageContent(page.getIndex(), page.getWidth(), page.getHeight());
-        readText(page, content);
-        readImageAltTexts(page, content);
+    static PdfPageContent extract(ContentPageApi page, boolean includeText) {
+        PdfPageContent content = new PdfPageContent(includeText);
+        if (includeText) {
+            readText(page, content);
+            readImageAltTexts(page, content);
+        }
         readLinks(page, content);
         return content;
     }
 
-    private static void readText(Source page, PdfPageContent content) {
+    private static void readText(ContentPageApi page, PdfPageContent content) {
         List<PdfPageTextContent> texts = page.getTextContents();
         PdfTextBlocks blocks = new PdfTextBlocks();
         if (hasBounds(texts)) {
@@ -87,7 +67,7 @@ final class PdfPageContentExtractor {
         content.textBlocks.addAll(blocks.build());
     }
 
-    private static void readImageAltTexts(Source page, PdfPageContent content) {
+    private static void readImageAltTexts(ContentPageApi page, PdfPageContent content) {
         for (PdfPageImageContent image : page.getImageContents()) {
             String altText = image.getAltText();
             if (altText != null && !altText.trim().isEmpty()) {
@@ -97,7 +77,7 @@ final class PdfPageContentExtractor {
     }
 
     /** Links with a direct {@code /Dest} are not returned by the platform. */
-    private static void readLinks(Source page, PdfPageContent content) {
+    private static void readLinks(ContentPageApi page, PdfPageContent content) {
         for (PdfPageGotoLinkContent link : page.getGotoLinks()) {
             int destinationPage = link.getDestination().getPageNumber();
             addIfValid(content, PdfPageContent.Link.internal(link.getBounds(), destinationPage));

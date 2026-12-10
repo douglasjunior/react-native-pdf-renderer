@@ -28,6 +28,7 @@ import android.graphics.pdf.RenderParams;
 import android.os.Build;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.annotation.RequiresExtension;
 
 @RequiresExtension(extension = Build.VERSION_CODES.S, version = PdfSupport.S_EXT_PDF_CONTENT)
@@ -49,8 +50,13 @@ final class PdfRenderOptions {
         return new RenderParams.Builder(RenderParams.RENDER_MODE_FOR_DISPLAY).setRenderFlags(flags).build();
     }
 
+    /** A password is ignored by documents that do not need one. */
     @NonNull
-    static LoadParams createLoadParams(@NonNull String password) {
-        return new LoadParams.Builder().setPassword(password).build();
+    static LoadParams createLoadParams(@Nullable String password) {
+        LoadParams.Builder builder = new LoadParams.Builder();
+        if (password != null) {
+            builder.setPassword(password);
+        }
+        return builder.build();
     }
 }

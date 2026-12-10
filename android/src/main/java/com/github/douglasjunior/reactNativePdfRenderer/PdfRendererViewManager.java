@@ -25,6 +25,7 @@ package com.github.douglasjunior.reactNativePdfRenderer;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.facebook.react.bridge.ReactContext;
 import com.facebook.react.bridge.ReadableMap;
 import com.facebook.react.module.annotations.ReactModule;
 import com.facebook.react.uimanager.SimpleViewManager;
@@ -35,15 +36,18 @@ import com.facebook.react.uimanager.events.Event;
 import com.facebook.react.viewmanagers.RNPdfRendererViewManagerDelegate;
 import com.facebook.react.viewmanagers.RNPdfRendererViewManagerInterface;
 import com.github.douglasjunior.reactNativePdfRenderer.modules.PdfRendererRecyclerView;
-import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfSearchMatch;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfSearchResult;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.search.PdfSearchStatus;
 
-import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 
 @ReactModule(name = PdfRendererViewManager.NAME)
 public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecyclerView>
         implements RNPdfRendererViewManagerInterface<PdfRendererRecyclerView>,
         PdfRendererRecyclerView.PdfRendererRecyclerViewListener {
     public static final String NAME = "RNPdfRendererView";
+    private static final Executor SEARCH_EVENT_EXECUTOR = Executors.newSingleThreadExecutor();
 
     private final ViewManagerDelegate<PdfRendererRecyclerView> mDelegate = new RNPdfRendererViewManagerDelegate<>(this);
 
@@ -120,8 +124,8 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
     }
 
     @Override
-    public void search(PdfRendererRecyclerView view, int requestId, String query, boolean highlight) {
-        view.search(requestId, query, highlight);
+    public void search(PdfRendererRecyclerView view, int requestId, String query, boolean highlight, String source) {
+        view.search(requestId, query, highlight, source);
     }
 
     @Override
@@ -153,9 +157,15 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
         dispatch(target, PdfRendererEvents.linkPress(surfaceId(target), target.getId(), url));
     }
 
+    /** A result can hold thousands of matches, so its payload is built off the main thread. */
     @Override
-    public void onSearchResult(PdfRendererRecyclerView target, int requestId, @Nullable List<PdfSearchMatch> matches) {
-        dispatch(target, PdfRendererEvents.searchResult(surfaceId(target), target.getId(), requestId, matches));
+    public void onSearchResult(PdfRendererRecyclerView target, int requestId, PdfSearchStatus status,
+                               @Nullable PdfSearchResult result) {
+        var surfaceId = surfaceId(target);
+        var viewId = target.getId();
+        var context = UIManagerHelper.getReactContext(target);
+        SEARCH_EVENT_EXECUTOR.execute(() ->
+                dispatch(context, viewId, PdfRendererEvents.searchResult(surfaceId, viewId, requestId, status, result)));
     }
 
     @Override
@@ -168,8 +178,11 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
     }
 
     private static void dispatch(PdfRendererRecyclerView view, Event<?> event) {
-        var dispatcher = UIManagerHelper.getEventDispatcherForReactTag(
-                UIManagerHelper.getReactContext(view), view.getId());
+        dispatch(UIManagerHelper.getReactContext(view), view.getId(), event);
+    }
+
+    private static void dispatch(ReactContext context, int viewId, Event<?> event) {
+        var dispatcher = UIManagerHelper.getEventDispatcherForReactTag(context, viewId);
         if (dispatcher != null) {
             dispatcher.dispatchEvent(event);
         }

@@ -82,7 +82,7 @@ final class LegacyPdfSession extends PdfSession {
 
         @Nullable
         @Override
-        public PdfPageContent readContent() {
+        public PdfPageContent readContent(boolean includeText) {
             return null;
         }
 
