@@ -25,6 +25,13 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+/// One occurrence of a query. Each rect is one line of the match, in points from the top-left
+/// corner of the page as it is displayed (crop box, after the page rotation).
+@interface RNPDFSearchMatch : NSObject
+@property (nonatomic, readonly) NSUInteger pageIndex;
+@property (nonatomic, readonly) NSArray<NSValue*> *rects;
+@end
+
 /// One search over a document, run by PDFKit in the background. Main thread only.
 @interface RNPDFSearch : NSObject
 
@@ -34,9 +41,7 @@ NS_ASSUME_NONNULL_BEGIN
 -(void) find:(NSString*) query completion:(void (^)(NSArray<PDFSelection*> *matches)) completion;
 -(void) cancel;
 
-/// `{ page, rects: [{ x, y, width, height }] }` per match, in points from the top-left corner
-/// of the page as it is displayed (crop box, after the page rotation).
-+(NSArray<NSDictionary*>*) describeMatches:(NSArray<PDFSelection*>*) matches inDocument:(PDFDocument*) document;
++(NSArray<RNPDFSearchMatch*>*) matchesFromSelections:(NSArray<PDFSelection*>*) matches inDocument:(PDFDocument*) document;
 
 @end
 

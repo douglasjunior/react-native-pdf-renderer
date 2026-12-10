@@ -23,9 +23,8 @@
 //  Created by Douglas Nassif Roma Junior on 08/03/23.
 //
 
-#ifdef RCT_NEW_ARCH_ENABLED
-
 #import "RNPdfRendererComponentView.h"
+#import "RNPDFView.h"
 
 #import <react/renderer/components/rnpdfrenderer_codegen/ComponentDescriptors.h>
 #import <react/renderer/components/rnpdfrenderer_codegen/EventEmitters.h>
@@ -34,7 +33,7 @@
 
 using namespace facebook::react;
 
-@interface RNPdfRendererComponentView () <RCTRNPdfRendererViewViewProtocol>
+@interface RNPdfRendererComponentView () <RCTRNPdfRendererViewViewProtocol, RNPDFViewEventDelegate>
 @end
 
 @implementation RNPdfRendererComponentView {
@@ -49,13 +48,8 @@ using namespace facebook::react;
 
         _pdfView = [RNPDFView new];
         _pdfView.backgroundColor = UIColor.clearColor;
+        _pdfView.eventDelegate = self;
         [self addSubview:_pdfView];
-
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(handlePageChange:) name:PDFViewPageChangedNotification object:_pdfView];
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(handleError:) name:RNPDFViewErrorNotification object:_pdfView];
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(handleScaleChange:) name:RNPDFViewScaleChangeNotification object:_pdfView];
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(handleLinkPress:) name:RNPDFViewLinkPressNotification object:_pdfView];
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(handleSearchResult:) name:RNPDFViewSearchResultNotification object:_pdfView];
     }
     return self;
 }
@@ -68,126 +62,101 @@ using namespace facebook::react;
     return NO;
 }
 
-- (void)dealloc
+#pragma mark - RNPDFViewEventDelegate
+
+- (void)pdfView:(RNPDFView *)view didChangePage:(NSUInteger)pageIndex total:(NSUInteger)total
 {
-    [NSNotificationCenter.defaultCenter removeObserver:self];
-}
-
-- (void)handleScaleChange:(NSNotification*) notification {
-    if (notification.object != _pdfView) {
+    if (!_eventEmitter) {
         return;
     }
-    
-    RNPdfRendererViewEventEmitter::OnScaleChange result = RNPdfRendererViewEventEmitter::OnScaleChange{};
-    result.scale = [notification.userInfo[@"scale"] floatValue];
-    
-    if (_eventEmitter) {
-        self.eventEmitter.onScaleChange(result);
-    }
+    self.eventEmitter.onPageChange({
+        .position = static_cast<int>(pageIndex),
+        .total = static_cast<int>(total),
+    });
 }
 
-- (void) handleLinkPress:(NSNotification*) notification {
-    if (notification.object != _pdfView) {
+- (void)pdfView:(RNPDFView *)view didChangeScale:(CGFloat)scale
+{
+    if (!_eventEmitter) {
         return;
     }
-
-    RNPdfRendererViewEventEmitter::OnLinkPress result = RNPdfRendererViewEventEmitter::OnLinkPress{};
-    result.url = std::string([notification.userInfo[@"url"] UTF8String] ?: "");
-
-    if (_eventEmitter) {
-        self.eventEmitter.onLinkPress(result);
-    }
+    self.eventEmitter.onScaleChange({ .scale = static_cast<Float>(scale) });
 }
 
-- (void) handleSearchResult:(NSNotification*) notification {
-    if (notification.object != _pdfView || !_eventEmitter) {
+- (void)pdfView:(RNPDFView *)view didFailWithReason:(NSString *)reason
+{
+    if (!_eventEmitter) {
+        return;
+    }
+    self.eventEmitter.onError({ .reason = std::string(reason.UTF8String) });
+}
+
+- (void)pdfView:(RNPDFView *)view didPressLink:(NSString *)url
+{
+    if (!_eventEmitter) {
+        return;
+    }
+    self.eventEmitter.onLinkPress({ .url = std::string(url.UTF8String) });
+}
+
+- (void)pdfView:(RNPDFView *)view didFinishSearch:(NSInteger)requestId matches:(NSArray<RNPDFSearchMatch *> *)matches
+{
+    if (!_eventEmitter) {
         return;
     }
 
     RNPdfRendererViewEventEmitter::OnSearchResult result{};
-    result.requestId = [notification.userInfo[@"requestId"] intValue];
+    result.requestId = static_cast<int>(requestId);
     result.supported = true;
-    for (NSDictionary *match in notification.userInfo[@"matches"]) {
-        result.matches.push_back([self searchMatchFromDictionary:match]);
+    for (RNPDFSearchMatch *match in matches) {
+        result.matches.push_back([self searchResultMatch:match]);
     }
     self.eventEmitter.onSearchResult(result);
 }
 
-- (RNPdfRendererViewEventEmitter::OnSearchResultMatches) searchMatchFromDictionary:(NSDictionary*) match {
+- (RNPdfRendererViewEventEmitter::OnSearchResultMatches)searchResultMatch:(RNPDFSearchMatch *)match
+{
     RNPdfRendererViewEventEmitter::OnSearchResultMatches result{};
-    result.page = [match[@"page"] intValue];
-    for (NSDictionary *rect in match[@"rects"]) {
-        RNPdfRendererViewEventEmitter::OnSearchResultMatchesRects bounds{};
-        bounds.x = [rect[@"x"] floatValue];
-        bounds.y = [rect[@"y"] floatValue];
-        bounds.width = [rect[@"width"] floatValue];
-        bounds.height = [rect[@"height"] floatValue];
-        result.rects.push_back(bounds);
+    result.page = static_cast<int>(match.pageIndex);
+    for (NSValue *value in match.rects) {
+        CGRect rect = value.CGRectValue;
+        result.rects.push_back({
+            .x = static_cast<Float>(rect.origin.x),
+            .y = static_cast<Float>(rect.origin.y),
+            .width = static_cast<Float>(rect.size.width),
+            .height = static_cast<Float>(rect.size.height),
+        });
     }
     return result;
 }
 
-- (void) handleError:(NSNotification*) notification {
-    if (notification.object != _pdfView) {
-        return;
-    }
-    
-    RNPdfRendererViewEventEmitter::OnError result = RNPdfRendererViewEventEmitter::OnError{};
-    result.reason = std::string([notification.userInfo[@"reason"] UTF8String] ?: "invalid");
-    
-    if (_eventEmitter) {
-        self.eventEmitter.onError(result);
-    }
-}
-
-- (void)handlePageChange:(NSNotification*) notification {
-    if (notification.object != _pdfView) {
-        return;
-    }
-    
-    NSUInteger currentPageNumber = [_pdfView.document indexForPage:_pdfView.currentPage];
-    
-    RNPdfRendererViewEventEmitter::OnPageChange result = RNPdfRendererViewEventEmitter::OnPageChange{};
-    result.position = currentPageNumber;
-    result.total = _pdfView.document.pageCount;
-    
-    if (_eventEmitter) {
-        self.eventEmitter.onPageChange(result);
-    }
-}
+#pragma mark - Props and commands
 
 - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps
 {
     const auto &oldViewProps = *std::static_pointer_cast<RNPdfRendererViewProps const>(_props);
     const auto &newViewProps = *std::static_pointer_cast<RNPdfRendererViewProps const>(props);
     
-    if (oldViewProps.params.source != newViewProps.params.source ||
-        oldViewProps.params.maxZoom != newViewProps.params.maxZoom ||
-        oldViewProps.params.singlePage != newViewProps.params.singlePage ||
-        oldViewProps.params.password != newViewProps.params.password) {
-        
-        NSString *sourceString = [NSString stringWithUTF8String:newViewProps.params.source.c_str()];
-        NSString *passwordString = [NSString stringWithUTF8String:newViewProps.params.password.c_str()] ?: @"";
-        
-        NSDictionary* params = @{
-            @"source": sourceString,
-            @"initialPageIndex": @(newViewProps.params.initialPageIndex),
-            @"maxZoom": @(newViewProps.params.maxZoom),
-            @"singlePage": @(newViewProps.params.singlePage),
-            @"password": passwordString
-        };
-        
-        [_pdfView setParams: params];
-        
+    const auto &oldParams = oldViewProps.params;
+    const auto &newParams = newViewProps.params;
+    if (oldParams.source != newParams.source ||
+        oldParams.maxZoom != newParams.maxZoom ||
+        oldParams.singlePage != newParams.singlePage ||
+        oldParams.password != newParams.password) {
+        [_pdfView loadSource:[NSString stringWithUTF8String:newParams.source.c_str()]
+                    password:[NSString stringWithUTF8String:newParams.password.c_str()]
+            initialPageIndex:newParams.initialPageIndex
+                  singlePage:newParams.singlePage
+                     maxZoom:newParams.maxZoom];
         [self setNeedsLayout];
     }
-    
+
     if (oldViewProps.selectable != newViewProps.selectable) {
         [_pdfView setSelectable:newViewProps.selectable];
     }
     
     if (oldViewProps.distanceBetweenPages != newViewProps.distanceBetweenPages) {
-        [_pdfView setDistanceBetweenPages: @(newViewProps.distanceBetweenPages)];
+        [_pdfView setDistanceBetweenPages:newViewProps.distanceBetweenPages];
     }
     
     [super updateProps:props oldProps:oldProps];
@@ -237,4 +206,3 @@ using namespace facebook::react;
 
 @end
 
-#endif // RCT_NEW_ARCH_ENABLED

@@ -24,6 +24,19 @@
 
 static NSString *const RNPDFFoundSelectionKey = @"PDFDocumentFoundSelection";
 
+@implementation RNPDFSearchMatch
+
+-(instancetype) initWithPageIndex:(NSUInteger) pageIndex rects:(NSArray<NSValue*>*) rects {
+    self = [super init];
+    if (self) {
+        _pageIndex = pageIndex;
+        _rects = [rects copy];
+    }
+    return self;
+}
+
+@end
+
 @implementation RNPDFSearch {
     PDFDocument *_document;
     NSMutableArray<PDFSelection*> *_matches;
@@ -82,37 +95,33 @@ static NSString *const RNPDFFoundSelectionKey = @"PDFDocumentFoundSelection";
     completion(matches);
 }
 
-+(NSArray<NSDictionary*>*) describeMatches:(NSArray<PDFSelection*>*) matches inDocument:(PDFDocument*) document {
-    NSMutableArray<NSDictionary*> *descriptions = [NSMutableArray arrayWithCapacity:matches.count];
++(NSArray<RNPDFSearchMatch*>*) matchesFromSelections:(NSArray<PDFSelection*>*) matches inDocument:(PDFDocument*) document {
+    NSMutableArray<RNPDFSearchMatch*> *descriptions = [NSMutableArray arrayWithCapacity:matches.count];
     for (PDFSelection *match in matches) {
         PDFPage *page = match.pages.firstObject;
         if (page == nil) {
             continue;
         }
 
-        NSMutableArray<NSDictionary*> *rects = [NSMutableArray array];
+        NSMutableArray<NSValue*> *rects = [NSMutableArray array];
         for (PDFSelection *line in match.selectionsByLine) {
-            [rects addObject:[self describeRect:[line boundsForPage:page] onPage:page]];
+            CGRect rect = [self displayedRect:[line boundsForPage:page] onPage:page];
+            [rects addObject:[NSValue valueWithCGRect:rect]];
         }
-        [descriptions addObject:@{
-            @"page": @([document indexForPage:page]),
-            @"rects": rects,
-        }];
+        [descriptions addObject:[[RNPDFSearchMatch alloc] initWithPageIndex:[document indexForPage:page] rects:rects]];
     }
     return descriptions;
 }
 
-+(NSDictionary*) describeRect:(CGRect) rect onPage:(PDFPage*) page {
++(CGRect) displayedRect:(CGRect) rect onPage:(PDFPage*) page {
     // Page space to the displayed page: crop box origin at zero, rotation applied, y up.
     CGAffineTransform transform = [page transformForBox:kPDFDisplayBoxCropBox];
     CGRect displayedPage = CGRectApplyAffineTransform([page boundsForBox:kPDFDisplayBoxCropBox], transform);
     CGRect displayedRect = CGRectApplyAffineTransform(rect, transform);
-    return @{
-        @"x": @(CGRectGetMinX(displayedRect) - CGRectGetMinX(displayedPage)),
-        @"y": @(CGRectGetMaxY(displayedPage) - CGRectGetMaxY(displayedRect)),
-        @"width": @(CGRectGetWidth(displayedRect)),
-        @"height": @(CGRectGetHeight(displayedRect)),
-    };
+    return CGRectMake(CGRectGetMinX(displayedRect) - CGRectGetMinX(displayedPage),
+                      CGRectGetMaxY(displayedPage) - CGRectGetMaxY(displayedRect),
+                      CGRectGetWidth(displayedRect),
+                      CGRectGetHeight(displayedRect));
 }
 
 @end

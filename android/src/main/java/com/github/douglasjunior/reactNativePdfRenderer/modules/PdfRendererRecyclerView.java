@@ -29,6 +29,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
+import android.text.TextUtils;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.GestureDetector;
@@ -61,6 +62,10 @@ import java.util.List;
 
 @SuppressLint({"ViewConstructor", "NotifyDataSetChanged"})
 public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessibilityHelper.Host {
+    public static final String ERROR_REASON_PASSWORD = "password";
+    public static final String ERROR_REASON_INVALID = "invalid";
+    private static final String TAG = "PdfRendererRecyclerView";
+
     /**
      * Held whenever a page is open: rendering (main thread) and content reading (background)
      * share one renderer, which allows a single open page.
@@ -296,7 +301,7 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
         this.mMaxPageResolution = maxPageResolution;
     }
 
-    public void setMaxZoom(float maxZoom) {
+    private void setMaxZoom(float maxZoom) {
         this.mMaxZoom = maxZoom;
         mScaleTracker.setMaxScale(maxZoom);
 
@@ -357,7 +362,34 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
         }
     }
 
-    public void postSourceUpdate(String source, boolean singlePage, @Nullable Runnable sourceUpdate) {
+    /**
+     * Opens the local PDF at {@code source} on the next frame, so a burst of prop updates loads
+     * it once. An empty source closes the document. Failures are reported through
+     * {@link PdfRendererRecyclerViewListener#onError}.
+     */
+    public void loadSource(@Nullable String source, @Nullable String password, int initialPageIndex,
+                           boolean singlePage, float maxZoom) {
+        if (TextUtils.isEmpty(source)) {
+            postSourceUpdate("", singlePage, null);
+            return;
+        }
+
+        var file = new File(source.replaceFirst("^file:/*", "/"));
+        postSourceUpdate(source, singlePage, () -> {
+            setSinglePage(singlePage);
+            setMaxZoom(maxZoom);
+            setOverScrollMode(singlePage ? View.OVER_SCROLL_NEVER : View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+            try {
+                updateSource(file, initialPageIndex, password);
+            } catch (IOException | SecurityException e) {
+                Log.w(TAG, "Error opening the PDF", e);
+                // The renderers throw SecurityException for a missing or wrong password.
+                mListener.onError(this, e instanceof SecurityException ? ERROR_REASON_PASSWORD : ERROR_REASON_INVALID);
+            }
+        });
+    }
+
+    private void postSourceUpdate(String source, boolean singlePage, @Nullable Runnable sourceUpdate) {
         if (sourceUpdate == null || (!mPendingScrollSource.isEmpty() && !mPendingScrollSource.equals(source))) {
             mPendingScrollIndex = -1;
             mPendingScrollSource = "";
@@ -377,7 +409,7 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
         });
     }
 
-    public void updateSource(File file, int initialPageIndex, @Nullable String password) throws IOException {
+    private void updateSource(File file, int initialPageIndex, @Nullable String password) throws IOException {
         mCurrentItemPosition = -1;
         var pendingScrollIndex = -1;
         if (mPendingScrollSource.equals(mSource)) {
@@ -445,7 +477,7 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
         try {
             super.dispatchDraw(canvas);
         } catch (Exception ex) {
-            Log.e("PdfRendererRecyclerView", "Error dispatching draw", ex);
+            Log.e(TAG, "Error dispatching draw", ex);
         }
         canvas.restore();
         drawSearchHighlights(canvas);
@@ -512,7 +544,7 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
         try {
             return super.onInterceptTouchEvent(ev);
         } catch (IllegalArgumentException ex) {
-            Log.e("PdfRendererRecyclerView", "Error intercepting touch event", ex);
+            Log.e(TAG, "Error intercepting touch event", ex);
         }
         return false;
     }
@@ -572,7 +604,7 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
         }
     }
 
-    public void setSinglePage(boolean singlePage) {
+    private void setSinglePage(boolean singlePage) {
         this.mSinglePage = singlePage;
         if (mSinglePage) {
             resetZoom();
@@ -595,6 +627,8 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
         void onLinkPress(PdfRendererRecyclerView target, String url);
 
         void onSearchResult(PdfRendererRecyclerView target, int requestId, @Nullable List<PdfSearchMatch> matches);
+
+        void onError(PdfRendererRecyclerView target, String reason);
     }
 
     private class ScaleListener extends ScaleGestureDetector.SimpleOnScaleGestureListener {

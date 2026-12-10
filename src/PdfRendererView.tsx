@@ -335,7 +335,7 @@ const PdfRendererView = (
   );
 
   const handleError = useCallback(
-    (event: NativeSyntheticEvent<{ reason?: string }>) => {
+    (event: NativeSyntheticEvent<{ reason: string }>) => {
       cancelPendingSearch();
       if (!onError && __DEV__) {
         console.warn(
@@ -345,8 +345,7 @@ const PdfRendererView = (
         return;
       }
       onError?.({
-        reason:
-          event.nativeEvent?.reason === 'password' ? 'password' : 'invalid',
+        reason: event.nativeEvent.reason === 'password' ? 'password' : 'invalid',
       });
     },
     [onError, cancelPendingSearch],
@@ -373,13 +372,6 @@ const PdfRendererView = (
       onError={handleError}
       onLinkPress={handleLinkPress}
       onSearchResult={handleSearchResult}
-      // old architecture events for iOS, because iOS require unique names
-      // @ts-ignore
-      onRnPdfPageChange={handlePageChange}
-      onRnPdfScaleChange={handleScaleChange}
-      onRnPdfError={handleError}
-      onRnPdfLinkPress={handleLinkPress}
-      onRnPdfSearchResult={handleSearchResult}
     />
   );
 };
