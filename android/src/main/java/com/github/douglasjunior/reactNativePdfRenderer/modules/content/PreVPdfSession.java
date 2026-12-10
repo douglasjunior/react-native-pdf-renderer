@@ -1,0 +1,139 @@
+// MIT License
+
+// Copyright (c) 2023 Douglas Nassif Roma Junior
+
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+package com.github.douglasjunior.reactNativePdfRenderer.modules.content;
+
+import android.graphics.Bitmap;
+import android.graphics.pdf.PdfRendererPreV;
+import android.graphics.pdf.RenderParams;
+import android.graphics.pdf.content.PdfPageGotoLinkContent;
+import android.graphics.pdf.content.PdfPageImageContent;
+import android.graphics.pdf.content.PdfPageLinkContent;
+import android.graphics.pdf.content.PdfPageTextContent;
+import android.graphics.pdf.models.selection.PageSelection;
+import android.graphics.pdf.models.selection.SelectionBoundary;
+import android.os.Build;
+import android.os.ParcelFileDescriptor;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.annotation.RequiresExtension;
+
+import java.io.IOException;
+import java.util.List;
+
+/** Android 11-14 with the PDF module updated by Google Play: {@code PdfRendererPreV}. */
+@RequiresExtension(extension = Build.VERSION_CODES.S, version = PdfSupport.S_EXT_PDF_CONTENT)
+final class PreVPdfSession extends PdfSession {
+    private final PdfRendererPreV mRenderer;
+    private final RenderParams mRenderParams = PdfRenderOptions.createRenderParams();
+
+    PreVPdfSession(ParcelFileDescriptor fileDescriptor, @Nullable String password) throws IOException {
+        super(fileDescriptor);
+        mRenderer = password == null
+                ? new PdfRendererPreV(fileDescriptor)
+                : new PdfRendererPreV(fileDescriptor, PdfRenderOptions.createLoadParams(password));
+    }
+
+    @Override
+    public int getPageCount() {
+        return mRenderer.getPageCount();
+    }
+
+    @NonNull
+    @Override
+    public PdfPage openPage(int index) {
+        return new Page(mRenderer.openPage(index), mRenderParams);
+    }
+
+    @Override
+    void closeRenderer() {
+        mRenderer.close();
+    }
+
+    private static final class Page extends PdfPage implements PdfPageContentExtractor.Source {
+        private final PdfRendererPreV.Page mPage;
+        private final RenderParams mRenderParams;
+
+        Page(PdfRendererPreV.Page page, RenderParams renderParams) {
+            mPage = page;
+            mRenderParams = renderParams;
+        }
+
+        @Override
+        public int getIndex() {
+            return mPage.getIndex();
+        }
+
+        @Override
+        public int getWidth() {
+            return mPage.getWidth();
+        }
+
+        @Override
+        public int getHeight() {
+            return mPage.getHeight();
+        }
+
+        @Override
+        public void render(@NonNull Bitmap bitmap) {
+            mPage.render(bitmap, null, null, mRenderParams);
+        }
+
+        @Nullable
+        @Override
+        public PdfPageContent readContent() {
+            return PdfPageContentExtractor.extract(this);
+        }
+
+        @Override
+        public List<PdfPageTextContent> getTextContents() {
+            return mPage.getTextContents();
+        }
+
+        @Nullable
+        @Override
+        public PageSelection selectContent(SelectionBoundary start, SelectionBoundary stop) {
+            return mPage.selectContent(start, stop);
+        }
+
+        @Override
+        public List<PdfPageImageContent> getImageContents() {
+            return mPage.getImageContents();
+        }
+
+        @Override
+        public List<PdfPageGotoLinkContent> getGotoLinks() {
+            return mPage.getGotoLinks();
+        }
+
+        @Override
+        public List<PdfPageLinkContent> getLinkContents() {
+            return mPage.getLinkContents();
+        }
+
+        @Override
+        public void close() {
+            mPage.close();
+        }
+    }
+}

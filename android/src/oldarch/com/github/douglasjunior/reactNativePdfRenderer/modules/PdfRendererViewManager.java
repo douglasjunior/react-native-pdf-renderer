@@ -66,6 +66,12 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
         return PdfRendererViewManagerImpl.getExportedCustomBubblingEventTypeConstants();
     }
 
+    @Override
+    public void onDropViewInstance(@NonNull PdfRendererRecyclerView view) {
+        view.close();
+        super.onDropViewInstance(view);
+    }
+
     @ReactProp(name = "params")
     public void setParams(PdfRendererRecyclerView view, @Nullable ReadableMap params) throws IOException {
         PdfRendererViewManagerImpl.setParams(view, params, reason -> onError(view, reason));
@@ -99,6 +105,14 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
         int surfaceId = UIManagerHelper.getSurfaceId(target);
         sendEvent(
                 PdfRendererViewManagerImpl.createOnErrorEvent(surfaceId, target.getId(), reason)
+        );
+    }
+
+    @Override
+    public void onLinkPress(PdfRendererRecyclerView target, String url) {
+        int surfaceId = UIManagerHelper.getSurfaceId(target);
+        sendEvent(
+                PdfRendererViewManagerImpl.createOnLinkPressEvent(surfaceId, target.getId(), url)
         );
     }
 

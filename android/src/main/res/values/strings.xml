@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Accessibility texts. Apps can translate them by declaring the same names in their own resources. -->
+<resources>
+    <plurals name="rn_pdf_renderer_document">
+        <item quantity="one">PDF document, %1$d page</item>
+        <item quantity="other">PDF document, %1$d pages</item>
+    </plurals>
+    <string name="rn_pdf_renderer_page">Page %1$d of %2$d</string>
+    <string name="rn_pdf_renderer_page_loading">Page %1$d of %2$d, loading</string>
+    <string name="rn_pdf_renderer_image">Image: %1$s</string>
+    <string name="rn_pdf_renderer_link_to_page">Link to page %1$d</string>
+    <string name="rn_pdf_renderer_link_role">Link</string>
+</resources>

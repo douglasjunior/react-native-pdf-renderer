@@ -109,12 +109,27 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
         );
     }
 
+    @Override
+    public void onLinkPress(PdfRendererRecyclerView target, String url) {
+        int surfaceId = UIManagerHelper.getSurfaceId(mReactApplicationContext);
+        sendEvent(
+                target,
+                PdfRendererViewManagerImpl.createOnLinkPressEvent(surfaceId, target.getId(), url)
+        );
+    }
+
     private void onError(PdfRendererRecyclerView target, String reason) {
         int surfaceId = UIManagerHelper.getSurfaceId(mReactApplicationContext);
         sendEvent(
                 target,
                 PdfRendererViewManagerImpl.createOnErrorEvent(surfaceId, target.getId(), reason)
         );
+    }
+
+    @Override
+    public void onDropViewInstance(@NonNull PdfRendererRecyclerView view) {
+        view.close();
+        super.onDropViewInstance(view);
     }
 
     @ReactProp(name = "maxPageResolution")

@@ -46,6 +46,7 @@ public class PdfRendererViewManagerImpl {
     private static final String ON_PAGE_CHANGE_EVENT = "onPageChange";
     private static final String ON_SCALE_CHANGE_EVENT = "onScaleChange";
     private static final String ON_ERROR_EVENT = "onError";
+    private static final String ON_LINK_PRESS_EVENT = "onLinkPress";
     private static final String ERROR_REASON_PASSWORD = "password";
     private static final String ERROR_REASON_INVALID = "invalid";
     private static final String SCROLL_TO_INDEX_COMMAND = "scrollToIndex";
@@ -67,6 +68,11 @@ public class PdfRendererViewManagerImpl {
                     put("bubbled", ON_ERROR_EVENT);
                 }});
             }});
+            put(ON_LINK_PRESS_EVENT, new HashMap<>() {{
+                put("phasedRegistrationNames", new HashMap<String, String>() {{
+                    put("bubbled", ON_LINK_PRESS_EVENT);
+                }});
+            }});
         }};
     }
 
@@ -80,6 +86,7 @@ public class PdfRendererViewManagerImpl {
         var maxZoom = params.hasKey("maxZoom") ? Double.valueOf(params.getDouble("maxZoom")).floatValue() : 5;
         var initialPageIndex = params.hasKey("initialPageIndex") && !params.isNull("initialPageIndex")
                 ? params.getInt("initialPageIndex") : 0;
+        var password = params.hasKey("password") && !params.isNull("password") ? params.getString("password") : null;
         var file = new File(source.replaceFirst("^file:/*", "/"));
 
         view.postSourceUpdate(source, singlePage, () -> {
@@ -88,13 +95,13 @@ public class PdfRendererViewManagerImpl {
                 view.setMaxZoom(maxZoom);
                 view.setOverScrollMode(singlePage ? View.OVER_SCROLL_NEVER : View.OVER_SCROLL_IF_CONTENT_SCROLLS);
 
-                view.updateSource(file, initialPageIndex);
+                view.updateSource(file, initialPageIndex, password);
             } catch (IOException | SecurityException e) {
                 if (BuildConfig.DEBUG) {
                     // noinspection CallToPrintStackTrace
                     e.printStackTrace();
                 }
-                // PdfRenderer throws SecurityException for password-protected documents.
+                // The renderers throw SecurityException for a missing or wrong password.
                 errorCallback.accept(e instanceof SecurityException ? ERROR_REASON_PASSWORD : ERROR_REASON_INVALID);
             }
         });
@@ -136,6 +143,23 @@ public class PdfRendererViewManagerImpl {
             protected WritableMap getEventData() {
                 var data = Arguments.createMap();
                 data.putDouble("scale", scale);
+                return data;
+            }
+        };
+    }
+
+    public static Event<?> createOnLinkPressEvent(int surfaceId, int targetId, String url) {
+        return new Event(surfaceId, targetId) {
+            @NonNull
+            @Override
+            public String getEventName() {
+                return ON_LINK_PRESS_EVENT;
+            }
+
+            @Override
+            protected WritableMap getEventData() {
+                var data = Arguments.createMap();
+                data.putString("url", url);
                 return data;
             }
         };

@@ -29,28 +29,45 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
-import android.graphics.pdf.PdfRenderer;
-import android.os.ParcelFileDescriptor;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.view.ViewCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.github.douglasjunior.reactNativePdfRenderer.BuildConfig;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfAccessibilityHelper;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfContentManager;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfHostAccessibilityDelegate;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfPageContent;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfSession;
+import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfVisiblePage;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 @SuppressLint({"ViewConstructor", "NotifyDataSetChanged"})
-public class PdfRendererRecyclerView extends RecyclerView {
+public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessibilityHelper.Host {
+    /**
+     * Held whenever a page is open: rendering (main thread) and content reading (background)
+     * share one renderer, which allows a single open page.
+     */
+    private final Object mSessionLock = new Object();
+    private final PdfContentManager mContentManager;
+    @Nullable
+    private final PdfAccessibilityHelper mAccessibilityHelper;
+    private final List<PdfVisiblePage> mVisiblePages = new ArrayList<>();
     private final GestureDetector mGestureDetector;
     private final int mMinZoom = 1;
     private final ScaleGestureDetector mScaleDetector;
@@ -91,6 +108,7 @@ public class PdfRendererRecyclerView extends RecyclerView {
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
                 dispatchPageChangeEvent();
+                onViewportChanged();
             }
         });
 
@@ -101,6 +119,102 @@ public class PdfRendererRecyclerView extends RecyclerView {
 
         this.setLayoutParams(new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         this.setClipToOutline(true);
+
+        // Before the content helper, which keeps this delegate for the list itself.
+        this.setAccessibilityDelegateCompat(new PdfHostAccessibilityDelegate(this));
+        mContentManager = new PdfContentManager(mSessionLock, this::onPageContentReady);
+        if (PdfContentManager.isEnabled()) {
+            mAccessibilityHelper = new PdfAccessibilityHelper(this, this, mContentManager,
+                    getCompatAccessibilityDelegate());
+            ViewCompat.setAccessibilityDelegate(this, mAccessibilityHelper);
+        } else {
+            mAccessibilityHelper = null;
+        }
+    }
+
+    private void onPageContentReady(int pageIndex) {
+        if (mAccessibilityHelper != null) {
+            mAccessibilityHelper.invalidateRoot();
+        }
+    }
+
+    private void onViewportChanged() {
+        if (!PdfContentManager.isEnabled()) return;
+        var first = mLayoutManager.findFirstVisibleItemPosition();
+        var last = mLayoutManager.findLastVisibleItemPosition();
+        mContentManager.setVisibleRange(first, last);
+
+        // Pages re-attached from the view cache are not bound again, so ask for them here.
+        if (first >= 0) {
+            for (var i = first; i <= last; i++) {
+                mContentManager.request(i);
+            }
+        }
+        if (mAccessibilityHelper != null) {
+            mAccessibilityHelper.invalidateRoot();
+        }
+    }
+
+    // region PdfAccessibilityHelper.Host
+
+    @Override
+    public void collectVisiblePages(List<PdfVisiblePage> out) {
+        out.clear();
+        for (var i = 0; i < getChildCount(); i++) {
+            var holder = getChildViewHolder(getChildAt(i));
+            if (!(holder instanceof PdfRendererAdapter.ViewHolder)) continue;
+
+            var page = ((PdfRendererAdapter.ViewHolder) holder).getVisiblePage(mMatrix);
+            if (page != null) {
+                out.add(page);
+            }
+        }
+    }
+
+    @Override
+    public int getPageCount() {
+        var adapter = getAdapter();
+        return adapter == null ? 0 : adapter.getItemCount();
+    }
+
+    @Override
+    public void onLinkActivated(PdfPageContent.Link link) {
+        if (link.url != null) {
+            mListener.onLinkPress(this, link.url);
+            return;
+        }
+        if (mSinglePage || link.destinationPage >= getPageCount()) return;
+        scrollToPage(link.destinationPage);
+    }
+
+    // endregion
+
+    /** The link under a point of this view, if its page content is already known. */
+    @Nullable
+    private PdfPageContent.Link findLinkAt(float x, float y) {
+        if (!PdfContentManager.isEnabled()) return null;
+        collectVisiblePages(mVisiblePages);
+        for (var page : mVisiblePages) {
+            if (!page.hostBounds.contains(x, y)) continue;
+
+            var content = mContentManager.get(page.pageIndex);
+            var hostToPage = new Matrix();
+            if (content == null || !page.pageToHost.invert(hostToPage)) return null;
+
+            var point = new float[]{x, y};
+            hostToPage.mapPoints(point);
+            return content.findLinkAt(point[0], point[1]);
+        }
+        return null;
+    }
+
+    /** Releases the document. Called when React Native drops the view. */
+    public void close() {
+        mSourceUpdateGeneration++;
+        var adapter = (PdfRendererAdapter) getAdapter();
+        if (adapter != null) {
+            adapter.close();
+        }
     }
 
     public void setDistanceBetweenPages(float distanceBetweenPages) {
@@ -195,7 +309,7 @@ public class PdfRendererRecyclerView extends RecyclerView {
         });
     }
 
-    public void updateSource(File file, int initialPageIndex) throws IOException {
+    public void updateSource(File file, int initialPageIndex, @Nullable String password) throws IOException {
         mCurrentItemPosition = -1;
         var pendingScrollIndex = -1;
         if (mPendingScrollSource.equals(mSource)) {
@@ -206,7 +320,7 @@ public class PdfRendererRecyclerView extends RecyclerView {
         var adapter = (PdfRendererAdapter) getAdapter();
         if (adapter == null) return;
         adapter.close();
-        adapter.updateSource(file);
+        adapter.updateSource(file, password);
         adapter.notifyDataSetChanged();
         var itemCount = adapter.getItemCount();
         var hasPendingIndex = pendingScrollIndex >= 0 && pendingScrollIndex < itemCount;
@@ -245,6 +359,11 @@ public class PdfRendererRecyclerView extends RecyclerView {
         }
         if (mSinglePage || index >= itemCount) return;
 
+        scrollToPage(index);
+    }
+
+    /** Shared by {@link #scrollToIndex} and internal links. */
+    private void scrollToPage(int index) {
         resetZoom();
         mLayoutManager.scrollToPositionWithOffset(index, 0);
         forceRequestLayout();
@@ -362,6 +481,9 @@ public class PdfRendererRecyclerView extends RecyclerView {
         values[Matrix.MTRANS_Y] = posY;
 
         mMatrix.setValues(values);
+        if (mAccessibilityHelper != null) {
+            mAccessibilityHelper.invalidateRoot();
+        }
     }
 
     /**
@@ -399,6 +521,8 @@ public class PdfRendererRecyclerView extends RecyclerView {
         void onPageChange(PdfRendererRecyclerView target, int position, int total);
 
         void onScaleChange(PdfRendererRecyclerView target, float scale);
+
+        void onLinkPress(PdfRendererRecyclerView target, String url);
     }
 
     private class ScaleListener extends ScaleGestureDetector.SimpleOnScaleGestureListener {
@@ -436,6 +560,14 @@ public class PdfRendererRecyclerView extends RecyclerView {
 
     private class GestureListener extends GestureDetector.SimpleOnGestureListener {
         @Override
+        public boolean onSingleTapConfirmed(@NonNull MotionEvent e) {
+            var link = findLinkAt(e.getX(), e.getY());
+            if (link == null) return false;
+            onLinkActivated(link);
+            return true;
+        }
+
+        @Override
         public boolean onScroll(MotionEvent e1, @NonNull MotionEvent e2, float dX, float dY) {
             mMatrix.postTranslate(-dX, -dY);
             validateMatrixLimits();
@@ -471,36 +603,27 @@ public class PdfRendererRecyclerView extends RecyclerView {
     }
 
     class PdfRendererAdapter extends Adapter<PdfRendererAdapter.ViewHolder> {
-        private PdfRenderer mPdfRenderer;
-        private ParcelFileDescriptor mFileDescriptor;
+        private PdfSession mSession;
+        private int mPageCount;
 
-        public void updateSource(File file) throws IOException {
-            mFileDescriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
-            try {
-                mPdfRenderer = new PdfRenderer(mFileDescriptor);
-            } catch (IOException | SecurityException e) {
-                close();
-                throw e;
+        public void updateSource(File file, @Nullable String password) throws IOException {
+            var session = PdfSession.open(file, password);
+            synchronized (mSessionLock) {
+                mSession = session;
+                mPageCount = session.getPageCount();
             }
+            mContentManager.setSession(session);
         }
 
         public void close() {
-            if (mPdfRenderer != null) {
-                mPdfRenderer.close();
-                mPdfRenderer = null;
-            }
-            if (mFileDescriptor != null) {
-                try {
-                    mFileDescriptor.close();
-                } catch (IOException e) {
-                    if (BuildConfig.DEBUG) {
-                        // noinspection CallToPrintStackTrace
-                        e.printStackTrace();
-                    }
+            mContentManager.setSession(null);
+            synchronized (mSessionLock) {
+                if (mSession != null) {
+                    mSession.close();
+                    mSession = null;
                 }
-                mFileDescriptor = null;
+                mPageCount = 0;
             }
-
         }
 
         @NonNull
@@ -509,6 +632,10 @@ public class PdfRendererRecyclerView extends RecyclerView {
             var imageView = new ImageView(parent.getContext());
             imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
             imageView.setBackgroundColor(Color.WHITE);
+            if (mAccessibilityHelper != null) {
+                // The page content is exposed through the virtual nodes of the list instead.
+                imageView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            }
             var params = new LayoutParams(LayoutParams.MATCH_PARENT, 0);
             imageView.setLayoutParams(params);
             return new ViewHolder(imageView);
@@ -528,21 +655,23 @@ public class PdfRendererRecyclerView extends RecyclerView {
 
         @Override
         public void onBindViewHolder(@NonNull ViewHolder holder, int position) {
-            if (mPdfRenderer == null) return;
+            if (mSession == null) return;
             holder.update(position, mZoomObserver.getZoom());
         }
 
         @Override
         public int getItemCount() {
-            if (mPdfRenderer == null) return 0;
+            if (mSession == null) return 0;
             if (mSinglePage) {
-                return Math.min(mPdfRenderer.getPageCount(), 1);
+                return Math.min(mPageCount, 1);
             }
-            return mPdfRenderer.getPageCount();
+            return mPageCount;
         }
 
         public class ViewHolder extends RecyclerView.ViewHolder {
             private ObservableZoom.ZoomChangeListener zoomListener;
+            private int mPageWidth;
+            private int mPageHeight;
 
             public ViewHolder(ImageView imageView) {
                 super(imageView);
@@ -550,6 +679,29 @@ public class PdfRendererRecyclerView extends RecyclerView {
 
             public ImageView getImageView() {
                 return (ImageView) this.itemView;
+            }
+
+            /** Where this page is drawn, or null while it has no bitmap. */
+            @Nullable
+            PdfVisiblePage getVisiblePage(Matrix zoomMatrix) {
+                var position = getLayoutPosition();
+                var drawable = getImageView().getDrawable();
+                if (position == NO_POSITION || mPageWidth <= 0 || mPageHeight <= 0 || drawable == null) return null;
+                if (drawable.getIntrinsicWidth() <= 0 || drawable.getIntrinsicHeight() <= 0) return null;
+
+                var imageView = getImageView();
+                var pageToHost = new Matrix();
+                pageToHost.setScale(
+                        drawable.getIntrinsicWidth() / (float) mPageWidth,
+                        drawable.getIntrinsicHeight() / (float) mPageHeight
+                );
+                pageToHost.postConcat(imageView.getImageMatrix());
+                pageToHost.postTranslate(
+                        itemView.getLeft() + imageView.getPaddingLeft(),
+                        itemView.getTop() + imageView.getPaddingTop()
+                );
+                pageToHost.postConcat(zoomMatrix);
+                return new PdfVisiblePage(position, mPageWidth, mPageHeight, pageToHost);
             }
 
             private @NonNull Bitmap createBitmap(float newZoom, int pageWidth, int pageHeight) {
@@ -578,12 +730,22 @@ public class PdfRendererRecyclerView extends RecyclerView {
             }
 
             public void update(int position, float newZoom) {
-                try (var page = mPdfRenderer.openPage(position)) {
+                synchronized (mSessionLock) {
+                    updateLocked(position, newZoom);
+                }
+                mContentManager.request(position);
+            }
+
+            private void updateLocked(int position, float newZoom) {
+                if (mSession == null) return;
+                try (var page = mSession.openPage(position)) {
                     var pageWidth = page.getWidth();
                     var pageHeight = page.getHeight();
+                    mPageWidth = pageWidth;
+                    mPageHeight = pageHeight;
                     var bitmap = createBitmap(newZoom, pageWidth, pageHeight);
 
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
+                    page.render(bitmap);
 
                     var imageView = getImageView();
                     imageView.setImageBitmap(bitmap);
