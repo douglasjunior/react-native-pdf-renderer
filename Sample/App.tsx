@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Button,
+  Linking,
   Modal,
   StatusBar,
   StyleSheet,
@@ -111,9 +112,16 @@ const PdfView = ({ source }: { source: string }) => {
             console.log('onScaleChange', { scale: newScale });
             setScale(newScale);
           }}
-          onError={() => {
-            console.warn('Error loading PDF');
-            Alert.alert('Error', 'Error loading PDF');
+          onError={({ reason }) => {
+            console.warn('Error loading PDF', { reason });
+            Alert.alert('Error', `Error loading PDF (${reason})`);
+          }}
+          onLinkPress={({ url }) => {
+            console.log('onLinkPress', { url });
+            Alert.alert('Open link?', url, [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Open', onPress: () => Linking.openURL(url) },
+            ]);
           }}
         />
         <View style={styles.pageIndicatorContainer}>
