@@ -106,6 +106,14 @@ export type PdfRendererViewPropsType = {
    */
   password?: string;
   /**
+   * (iOS only)
+   *
+   * Lets the user select and copy text with a long press. Android has no text selection.
+   *
+   * Default: true
+   */
+  selectable?: boolean;
+  /**
    * Invoked when the user taps a link to a web page or any other URL (`mailto:`, `tel:`...).
    *
    * The library never opens the URL itself: open it with `Linking.openURL` if you want to.
@@ -204,6 +212,7 @@ const PdfRendererView = (
     maxZoom = 5,
     maxPageResolution = 2048,
     password,
+    selectable = true,
   }: PdfRendererViewPropsType,
   ref: React.ForwardedRef<PdfRendererViewRefType>,
 ): React.JSX.Element => {
@@ -307,6 +316,7 @@ const PdfRendererView = (
       testID={testID}
       maxPageResolution={maxPageResolution}
       distanceBetweenPages={distanceBetweenPages}
+      selectable={selectable}
       style={viewStyles}
       params={params}
       onPageChange={handlePageChange}

@@ -287,6 +287,7 @@ For a comprehensive real-world example featuring scale indicators, full-screen t
 | `maxZoom` | `number` | `5` | Maximum allowable zoom scale factor. |
 | `maxPageResolution` | `number` | `2048` | *(Android only)* Maximum page resolution (width/height) in pixels when zooming. Designed to prevent Android OOM / Canvas crashes when zooming deeply ([#26](https://github.com/douglasjunior/react-native-pdf-renderer/issues/26)). |
 | `singlePage` | `boolean` | `false` | Renders only the first page without scrolling. Ideal for displaying document thumbnails. |
+| `selectable` | `boolean` | `true` | *(iOS only)* Lets the user select and copy text with a long press. Android has no text selection. |
 | `password` | `string` | — | Password used to open a password-protected PDF. Ignored when the file does not need one. Changing it reloads the document. Not available on every Android version: see [Feature Compatibility](./COMPATIBILITY.md). |
 | `onPageChange` | `(current: number, total: number) => void` | — | Callback invoked when the user scrolls between pages. `current` is zero-indexed. |
 | `onScaleChange` | `(scale: number) => void` | — | Invoked when the zoom scale changes: continuously during pinch gestures and on double-tap zoom on both platforms. On iOS, zoom animations can also report intermediate values; on Android, double-tap zoom reports the final value at once. `1` is the unzoomed baseline: fit-to-width in multi-page mode and fit-to-center in single-page mode on Android, or the fitted size provided by PDFKit on iOS. The value never exceeds `maxZoom`. |

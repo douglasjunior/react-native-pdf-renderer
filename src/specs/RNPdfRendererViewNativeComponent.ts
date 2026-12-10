@@ -52,6 +52,7 @@ type ErrorEventPayload = {
 export interface NativeProps extends ViewProps {
   maxPageResolution: CodegenTypes.Float;
   distanceBetweenPages: CodegenTypes.Float;
+  selectable?: CodegenTypes.WithDefault<boolean, true>;
   params: NativeParams;
   onPageChange: CodegenTypes.BubblingEventHandler<PageChangeEventPayload>;
   onScaleChange: CodegenTypes.BubblingEventHandler<ScaleChangeEventPayload>;

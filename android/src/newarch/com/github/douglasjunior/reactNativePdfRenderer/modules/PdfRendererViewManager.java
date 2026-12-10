@@ -144,6 +144,12 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
         view.setDistanceBetweenPages(value);
     }
 
+    @ReactProp(name = "selectable", defaultBoolean = true)
+    @Override
+    public void setSelectable(PdfRendererRecyclerView view, boolean value) {
+        // Text selection is iOS only.
+    }
+
     @ReactProp(name = "params")
     @Override
     public void setParams(PdfRendererRecyclerView view, @Nullable ReadableMap params) {

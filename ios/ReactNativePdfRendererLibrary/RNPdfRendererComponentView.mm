@@ -153,6 +153,10 @@ using namespace facebook::react;
         [self setNeedsLayout];
     }
     
+    if (oldViewProps.selectable != newViewProps.selectable) {
+        [_pdfView setSelectable:newViewProps.selectable];
+    }
+    
     if (oldViewProps.distanceBetweenPages != newViewProps.distanceBetweenPages) {
         [_pdfView setDistanceBetweenPages: @(newViewProps.distanceBetweenPages)];
     }

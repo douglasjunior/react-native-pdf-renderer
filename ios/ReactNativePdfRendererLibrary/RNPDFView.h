@@ -46,6 +46,7 @@ FOUNDATION_EXPORT NSNotificationName const RNPDFViewErrorNotification;
 FOUNDATION_EXPORT NSNotificationName const RNPDFViewScaleChangeNotification;
 FOUNDATION_EXPORT NSNotificationName const RNPDFViewLinkPressNotification;
 -(void) setDistanceBetweenPages:(NSNumber*) distance;
+-(void) setSelectable:(BOOL) selectable;
 -(void) setParams:(NSDictionary*) params;
 -(void) scrollToIndex:(NSInteger) index;
 -(void) scrollToIndex:(NSInteger) index source:(NSString*) source;

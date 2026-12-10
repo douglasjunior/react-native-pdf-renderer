@@ -28,6 +28,7 @@
 
 #import "RNPdfRendererModule.h"
 #import <React/RCTBridge.h>
+#import <React/RCTConvert.h>
 #import <React/RCTUIManager.h>
 
 @implementation RNPdfRendererModule
@@ -139,6 +140,11 @@ RCT_EXPORT_METHOD(scrollToIndex:(nonnull NSNumber *)reactTag index:(NSInteger)in
 RCT_CUSTOM_VIEW_PROPERTY(params, NSDictionary, RNPDFView)
 {
     [view setParams:json];
+}
+
+RCT_CUSTOM_VIEW_PROPERTY(selectable, BOOL, RNPDFView)
+{
+    [view setSelectable:json == nil ? YES : [RCTConvert BOOL:json]];
 }
 
 RCT_CUSTOM_VIEW_PROPERTY(distanceBetweenPages, NSNumber, RNPDFView)

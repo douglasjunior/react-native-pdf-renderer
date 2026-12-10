@@ -59,6 +59,7 @@
     NSString *_source;
     NSString *_pendingScrollSource;
     BOOL _waitingForDocumentLayout;
+    BOOL _selectable;
     NSUInteger _documentLoad;
     NSUInteger _loadingPageCount;
     PDFPage *_initialPage;
@@ -74,6 +75,7 @@ NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNo
     if (self) {
         // Links to URLs are reported to JavaScript instead of being opened by PDFKit.
         self.delegate = self;
+        _selectable = YES;
 
         _scaleTracker = [RNPDFScaleTracker new];
         _scaleTracker.view = self;
@@ -243,6 +245,7 @@ NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNo
                 return;
             }
             self.document = pdfDocument;
+            [self applySelectable];
             self->_initialPage = initialPage;
             self->_initialPageMaxZoom = maxZoom;
             [self applyInitialPage];
@@ -264,6 +267,7 @@ NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNo
             self.maxScaleFactor = maxZoom * self.minScaleFactor;
           }
           self->_scaleReady = YES;
+          [self applySelectable];
           [self dispatchScaleChange];
           [self setNeedsLayout];
           self->_waitingForDocumentLayout = NO;
@@ -381,6 +385,27 @@ NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNo
             offset.y = MIN(offset.y + remainingOffset, maxOffsetY);
             [scrollView setContentOffset:offset animated:NO];
         }
+    }
+}
+
+-(void) setSelectable:(BOOL) selectable {
+    _selectable = selectable;
+    [self applySelectable];
+}
+
+// Text selection comes from the text interaction gestures PDFKit installs on its document view,
+// started by a long press. Links, zoom and scrolling use other gestures, so they keep working.
+-(void) applySelectable {
+    for (UIGestureRecognizer *gesture in self.documentView.gestureRecognizers) {
+        gesture.enabled = _selectable;
+    }
+    for (UIGestureRecognizer *gesture in self.gestureRecognizers) {
+        if ([gesture isKindOfClass:UILongPressGestureRecognizer.class]) {
+            gesture.enabled = _selectable;
+        }
+    }
+    if (!_selectable) {
+        [self clearSelection];
     }
 }
 
