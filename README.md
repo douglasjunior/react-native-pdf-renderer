@@ -101,7 +101,7 @@ Here, we eliminate this friction entirely:
 | Platform / Tool | Minimum Version | Notes |
 |---|---|---|
 | **React Native** | `>= 0.80.0` | Old & New Architecture support |
-| **iOS** | `>= 12.0` | Uses native `PDFKit` |
+| **iOS** | `>= 16.4` | Uses native `PDFKit` |
 | **Android** | `API 24+` (Android 7.0+) | Uses native `android.graphics.pdf.PdfRenderer` |
 
 Some features depend on the OS version: see [Feature Compatibility](./COMPATIBILITY.md).

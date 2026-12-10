@@ -235,9 +235,7 @@ NSNotificationName const RNPDFViewLinkPressNotification = @"RNPDFViewLinkPressNo
         self.autoScales = YES;
         self.displayDirection = kPDFDisplayDirectionVertical;
         self.displaysPageBreaks = YES;
-        if (@available(iOS 12.0, *)) {
-            self.pageShadowsEnabled = NO;
-        }
+        self.pageShadowsEnabled = NO;
         self.displayMode = displayMode;
         
         dispatch_async(dispatch_get_main_queue(), ^{

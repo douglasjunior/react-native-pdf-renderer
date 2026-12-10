@@ -6,7 +6,7 @@
 
 - Node >= 22.11 (`engines`), Yarn **1.x** (both lockfiles are `yarn.lock` v1).
 - **Yarn 1 only:** both `package.json` files pin `"packageManager": "yarn@1.22.22"`, so Corepack selects Yarn 1 automatically. Check `yarn -v` prints `1.22.22` before installing; a Yarn 4 install silently migrates `yarn.lock` to Berry/PnP. Revert any unintended `yarn.lock` / `.pnp.cjs` / `.yarnrc.yml` / `.yarn/` changes.
-- iOS (Sample): Ruby >= 2.6.10 (see `Sample/Gemfile`; works on 3.4), Bundler, CocoaPods >= 1.13 (not 1.15.0/1.15.1), Xcode. Library pod targets iOS 11.0 (`ReactNativePdfRenderer.podspec`); `Sample/` targets iOS 16.4 (required by Expo SDK 58).
+- iOS (Sample): Ruby >= 2.6.10 (see `Sample/Gemfile`; works on 3.4), Bundler, CocoaPods >= 1.13 (not 1.15.0/1.15.1), Xcode. Library pod and `Sample/` target iOS 16.4, the minimum of Expo SDK 58 (`ReactNativePdfRenderer.podspec`).
 - Android (Sample): JDK 17+ and Android SDK (library `minSdkVersion` default 24, `compileSdk` default 35; Sample uses compileSdk 37, Gradle 9.4.1, Expo SDK 58). `android/build.gradle` includes an AGP 9 built-in Kotlin guard.
 - `peerDependencies.react-native` is `>=0.80` because `src/specs/RNPdfRendererViewNativeComponent.ts` imports `CodegenTypes` and `codegenNativeComponent` from `'react-native'`.
 

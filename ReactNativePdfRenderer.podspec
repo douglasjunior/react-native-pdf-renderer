@@ -14,7 +14,7 @@ Pod::Spec.new do |s|
 	s.license        = packageJson["license"]
 	s.authors        = packageJson["author"]
 	s.source         = { :git => repository, :tag => version }
-	s.platform       = :ios, "11.0"
+	s.platform       = :ios, "16.4"
 	s.preserve_paths = 'README.md', 'package.json', '*.js'
 	s.source_files   = 'ios/ReactNativePdfRendererLibrary/**/*.{h,m,mm,swift}'
 
