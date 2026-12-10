@@ -16,6 +16,8 @@ On Android 11–14, `PdfRendererPreV` has not been tested on a real device yet.
 
 ## Feature matrix
 
+On both platforms a tap on a link is handled about 300 ms after it, once the double tap that zooms is ruled out.
+
 | Feature | Android | iOS |
 |---|---|---|
 | **Annotations rendering** (highlight, sticky note, stamp, free text) | **15+:** highlight and sticky note. Stamp and free text require Android 16 QPR2+ (SDK extension 18).<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported. |
@@ -25,7 +27,7 @@ On Android 11–14, `PdfRendererPreV` has not been tested on a real device yet.
 | **Screen reader: scanned pages** (OCR) | Not supported. | Not guaranteed. iOS may run its own OCR on scanned pages, but the result varies between OS versions and runs. |
 | **Screen reader: note and free-text contents** | Not supported. | Not supported. |
 | **Internal links** (tap to go to a page) | **15+:** supported, except links that use a direct destination (`/Dest`).<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported, all link types. |
-| **External links** (`onLinkPress({ url })`; the library never opens the URL itself) | **15+:** supported.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported. The event arrives about 350 ms after the tap, because PDFKit first waits to rule out a double tap (zoom). |
+| **External links** (`onLinkPress({ url })`; the library never opens the URL itself) | **15+:** supported.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported. |
 | **`testID`** (as `resource-id` / accessibility identifier) | **7+:** supported. | **16.4+:** supported. |
 | **Password-protected PDFs** (`password`) | **15+:** supported.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported; `onError` with `reason: 'password'`. | **16.4+:** supported. |
 | **Text search** (`search`, `focusSearchMatch`, `clearSearch`) | **15+:** supported, with highlights.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported; `search` rejects with `reason: 'unsupported'`. | **16.4+:** supported, with highlights. |
