@@ -26,7 +26,6 @@ import android.graphics.Bitmap;
 import android.graphics.RectF;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 
 import java.util.List;
 
@@ -42,13 +41,16 @@ public abstract class PdfPage implements AutoCloseable {
 
     /**
      * Reads the links and, with {@code includeText}, the text and image descriptions.
-     * Returns null when the device cannot read page content.
+     * Only on devices with page content, see {@link PdfSupport#isContentAvailable()}.
      */
-    @Nullable
+    @NonNull
     public abstract PdfPageContent readContent(boolean includeText);
 
-    /** One list of rectangles per match, in page points; null when the device cannot search. */
-    @Nullable
+    /**
+     * One list of rectangles per match, in page points. Only on devices with page content,
+     * see {@link PdfSupport#isContentAvailable()}.
+     */
+    @NonNull
     public abstract List<List<RectF>> search(@NonNull String query);
 
     @Override

@@ -28,7 +28,6 @@ import android.graphics.pdf.PdfRenderer;
 import android.os.ParcelFileDescriptor;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 
 import java.io.IOException;
 import java.util.List;
@@ -80,16 +79,16 @@ final class LegacyPdfSession extends PdfSession {
             mPage.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY);
         }
 
-        @Nullable
+        @NonNull
         @Override
         public PdfPageContent readContent(boolean includeText) {
-            return null;
+            throw new UnsupportedOperationException("Page content needs PdfSupport.isContentAvailable()");
         }
 
-        @Nullable
+        @NonNull
         @Override
         public List<List<RectF>> search(@NonNull String query) {
-            return null;
+            throw new UnsupportedOperationException("Search needs PdfSupport.isContentAvailable()");
         }
 
         @Override

@@ -112,34 +112,49 @@
 -(void) start:(RNPDFSearchRequest*) request {
     PDFDocument *document = [_host document];
     if (document == nil) {
-        [_host searchDidFinish:request.requestId status:RNPDFSearchStatusFound matches:@[]];
+        // Nothing open: the document failed to load or the source is empty.
+        [_host searchDidFinish:request.requestId status:RNPDFSearchStatusCancelled matches:@[]];
         return;
     }
 
     _running = request;
     _search = [[RNPDFSearch alloc] initWithDocument:document];
     __weak RNPDFSearchController *weakSelf = self;
-    [_search find:request.query maxResults:request.maxResults completion:^(NSArray<PDFSelection*> *matches) {
-        [weakSelf finish:request matches:matches inDocument:document];
+    [_search find:request.query maxResults:request.maxResults completion:^(NSArray<PDFSelection*> *selections) {
+        [weakSelf describe:selections forRequest:request inDocument:document];
     }];
 }
 
--(void) finish:(RNPDFSearchRequest*) request matches:(NSArray<PDFSelection*>*) matches inDocument:(PDFDocument*) document {
+/// Converting thousands of matches takes a while, so it runs off the main thread. The request
+/// stays running meanwhile and can still be cancelled.
+-(void) describe:(NSArray<PDFSelection*>*) selections forRequest:(RNPDFSearchRequest*) request inDocument:(PDFDocument*) document {
+    if (_running != request) {
+        return;
+    }
+    _search = nil;
+    __weak RNPDFSearchController *weakSelf = self;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        UIColor *matchColor = [UIColor colorWithRed:1 green:0.84 blue:0 alpha:0.35];
+        for (PDFSelection *selection in selections) {
+            selection.color = matchColor;
+        }
+        NSArray<RNPDFSearchMatch*> *matches = [RNPDFSearch matchesFromSelections:selections inDocument:document];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakSelf finish:request selections:selections matches:matches];
+        });
+    });
+}
+
+-(void) finish:(RNPDFSearchRequest*) request selections:(NSArray<PDFSelection*>*) selections matches:(NSArray<RNPDFSearchMatch*>*) matches {
     if (_running != request) {
         return;
     }
     _running = nil;
-    _search = nil;
-    _matches = matches;
+    _matches = selections;
     _highlighted = request.highlight;
     _focusedIndex = -1;
-    UIColor *matchColor = [UIColor colorWithRed:1 green:0.84 blue:0 alpha:0.35];
-    for (PDFSelection *selection in matches) {
-        selection.color = matchColor;
-    }
     [self updateHighlights];
-    [_host searchDidFinish:request.requestId status:RNPDFSearchStatusFound
-                   matches:[RNPDFSearch matchesFromSelections:matches inDocument:document]];
+    [_host searchDidFinish:request.requestId status:RNPDFSearchStatusFound matches:matches];
 }
 
 -(void) cancelWaiting {
@@ -167,13 +182,9 @@
     [_host setHighlightedSelections:nil];
 }
 
+/// Without `highlight`, only the focused match is marked.
 -(void) updateHighlights {
-    if (!_highlighted) {
-        [_host setHighlightedSelections:nil];
-        return;
-    }
-
-    NSMutableArray<PDFSelection*> *highlights = [_matches mutableCopy];
+    NSMutableArray<PDFSelection*> *highlights = _highlighted ? [_matches mutableCopy] : [NSMutableArray array];
     if (_focusedIndex >= 0) {
         // A new selection object: PDFKit does not redraw a highlight whose color changed.
         PDFSelection *focused = [_matches[_focusedIndex] copy];

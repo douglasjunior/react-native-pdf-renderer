@@ -66,8 +66,7 @@ public final class PdfContentManager {
     }
 
     public interface SearchCallback {
-        /** {@code result} is null when the device cannot search. */
-        void onSearchDone(@Nullable PdfSearchResult result);
+        void onSearchDone(PdfSearchResult result);
     }
 
     private final Lock mLock;
@@ -210,16 +209,17 @@ public final class PdfContentManager {
         public void run() {
             if (isCancelled()) return;
 
-            boolean supported;
             boolean hasNextPage;
             mLock.lock();
             try {
                 if (mDocumentGeneration != mGeneration) return;
 
                 int pageCount = mSession == null ? 0 : mSession.getPageCount();
-                supported = mPageIndex >= pageCount || searchPage(mPageIndex);
+                if (mPageIndex < pageCount) {
+                    searchPage(mPageIndex);
+                }
                 mPageIndex++;
-                hasNextPage = supported && mPageIndex < pageCount && !isFull();
+                hasNextPage = mPageIndex < pageCount && !isFull();
             } finally {
                 mLock.unlock();
             }
@@ -227,24 +227,20 @@ public final class PdfContentManager {
             if (hasNextPage) {
                 EXECUTOR.execute(this);
             } else {
-                finish(supported ? mResult.build() : null);
+                finish(mResult.build());
             }
         }
 
-        /** Called with {@code mLock} held. Returns false when the device cannot search. */
-        private boolean searchPage(int pageIndex) {
+        /** Called with {@code mLock} held. */
+        private void searchPage(int pageIndex) {
             try (PdfPage page = mSession.openPage(pageIndex)) {
-                List<List<RectF>> pageMatches = page.search(mQuery);
-                if (pageMatches == null) return false;
-
-                for (List<RectF> rects : pageMatches) {
+                for (List<RectF> rects : page.search(mQuery)) {
                     if (isFull()) break;
                     mResult.add(new PdfSearchMatch(pageIndex, page.getWidth(), rects));
                 }
             } catch (RuntimeException e) {
                 Log.w(TAG, "Error searching page " + pageIndex, e);
             }
-            return true;
         }
 
         private boolean isFull() {
@@ -255,7 +251,7 @@ public final class PdfContentManager {
             return mDocumentGeneration != mGeneration || mSearchGeneration != PdfContentManager.this.mSearchGeneration;
         }
 
-        private void finish(@Nullable PdfSearchResult result) {
+        private void finish(PdfSearchResult result) {
             mMainHandler.post(() -> {
                 if (!isCancelled()) {
                     mCallback.onSearchDone(result);

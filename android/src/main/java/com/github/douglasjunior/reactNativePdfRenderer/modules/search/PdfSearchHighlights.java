@@ -35,7 +35,10 @@ import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfVisibl
 
 import java.util.List;
 
-/** The matches of the last search, drawn over the visible pages they belong to. */
+/**
+ * The matches of the last search, drawn over the visible pages they belong to. Without
+ * {@code visible}, only the focused match is drawn.
+ */
 final class PdfSearchHighlights {
     private final Paint mMatchPaint = new Paint();
     private final Paint mFocusedMatchPaint = new Paint();
@@ -71,16 +74,20 @@ final class PdfSearchHighlights {
         return mFocused;
     }
 
-    boolean isVisible() {
-        return mVisible && mResult != null && !mResult.matches.isEmpty();
+    boolean hasHighlights() {
+        return mFocused != null || (mVisible && mResult != null && !mResult.matches.isEmpty());
     }
 
     void draw(Canvas canvas, List<PdfVisiblePage> visiblePages) {
-        if (!isVisible()) return;
+        if (!hasHighlights()) return;
 
         for (PdfVisiblePage page : visiblePages) {
-            for (PdfSearchMatch match : mResult.matchesOnPage(page.pageIndex)) {
-                drawMatch(canvas, page, match, match == mFocused ? mFocusedMatchPaint : mMatchPaint);
+            if (mVisible) {
+                for (PdfSearchMatch match : mResult.matchesOnPage(page.pageIndex)) {
+                    drawMatch(canvas, page, match, match == mFocused ? mFocusedMatchPaint : mMatchPaint);
+                }
+            } else if (mFocused != null && mFocused.pageIndex == page.pageIndex) {
+                drawMatch(canvas, page, mFocused, mFocusedMatchPaint);
             }
         }
     }

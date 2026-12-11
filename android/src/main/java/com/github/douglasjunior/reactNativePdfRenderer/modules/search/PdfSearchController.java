@@ -51,6 +51,8 @@ public final class PdfSearchController {
 
         boolean isLoadingSource();
 
+        boolean isDocumentOpen();
+
         void onSearchDone(int requestId, PdfSearchStatus status, @Nullable PdfSearchResult result);
 
         void onHighlightsChanged();
@@ -145,8 +147,8 @@ public final class PdfSearchController {
         return match;
     }
 
-    public boolean hasVisibleHighlights() {
-        return mHighlights.isVisible();
+    public boolean hasHighlights() {
+        return mHighlights.hasHighlights();
     }
 
     public void draw(Canvas canvas, List<PdfVisiblePage> visiblePages) {
@@ -154,15 +156,17 @@ public final class PdfSearchController {
     }
 
     private void start(Request request) {
+        if (!mHost.isDocumentOpen()) {
+            // Nothing open: the document failed to load or the source is empty.
+            mHost.onSearchDone(request.id, PdfSearchStatus.CANCELLED, null);
+            return;
+        }
+
         mRunning = request;
         mContent.search(request.query, request.maxResults, result -> {
             if (mRunning != request) return;
 
             mRunning = null;
-            if (result == null) {
-                mHost.onSearchDone(request.id, PdfSearchStatus.UNSUPPORTED, null);
-                return;
-            }
             mHighlights.show(result, request.highlight);
             mHost.onHighlightsChanged();
             mHost.onSearchDone(request.id, PdfSearchStatus.FOUND, result);
@@ -187,9 +191,9 @@ public final class PdfSearchController {
     }
 
     private void clearHighlights() {
-        boolean wasVisible = mHighlights.isVisible();
+        boolean hadHighlights = mHighlights.hasHighlights();
         mHighlights.clear();
-        if (wasVisible) {
+        if (hadHighlights) {
             mHost.onHighlightsChanged();
         }
     }

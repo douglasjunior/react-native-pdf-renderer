@@ -115,8 +115,10 @@ static NSString *const RNPDFFoundSelectionKey = @"PDFDocumentFoundSelection";
     [_matches addObject:selection];
     if (_maxResults > 0 && _matches.count >= _maxResults) {
         // Stop PDFKit early: cancelling posts the end notification, so stop observing first.
+        // The completion can release this object, so keep what is needed after it.
+        PDFDocument *document = _document;
         [self finish];
-        [_document cancelFindString];
+        [document cancelFindString];
     }
 }
 

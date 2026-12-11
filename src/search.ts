@@ -71,7 +71,8 @@ export class PdfRendererViewSearchError extends Error {
   /**
    * - `'unsupported'`: this device cannot search.
    * - `'cancelled'`: a new search started, `clearSearch` was called, the document changed,
-   *   reloaded or failed to open, or the view was unmounted before the search finished.
+   *   reloaded or failed to open, no document was open, or the view was unmounted before the
+   *   search finished.
    */
   readonly reason: PdfRendererViewSearchErrorReason;
 

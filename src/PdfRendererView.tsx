@@ -184,7 +184,8 @@ export type PdfRendererViewRefType = {
    * Rejects with a `RangeError` when `maxResults` is not a positive integer, and with a
    * `PdfRendererViewSearchError` whose `reason` is `'unsupported'` when this
    * device cannot search, or `'cancelled'` when another search starts, `clearSearch` is
-   * called, the document changes, reloads or fails to open, or the view unmounts first.
+   * called, the document changes, reloads or fails to open, no document is open, or the view
+   * unmounts first.
    *
    * iOS, Android 15+ and Android 11-14 with recent Google Play system updates.
    * Scanned pages have no text, so they never match.
