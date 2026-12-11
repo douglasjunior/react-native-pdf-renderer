@@ -81,7 +81,7 @@ Ask a human before:
 - touching `.github/workflows/publish.yml` or anything about releasing.
 
 Never:
-- publish manually (`npm publish`, `yarn publish`) or restore `scripts/publish.js` (removed). Publishing is automatic: a GitHub Release with a semver tag (`1.2.3` or `v1.2.3`) triggers `.github/workflows/publish.yml`, which runs `yarn install --frozen-lockfile` and `yarn build`, sets `main`/`types` to `dist` only in the workflow workspace, publishes via npm Trusted Publishing (OIDC), uses dist-tag `next` for pre-releases, and the release bot commits `chore(release): <version> [skip ci]` back to the default branch.
+- publish manually (`npm publish`, `yarn publish`) or restore `scripts/publish.js` (removed). Publishing is automatic: a GitHub Release with a semver tag (`1.2.3` or `v1.2.3`) triggers `.github/workflows/publish.yml`, which runs `yarn install --frozen-lockfile` and `yarn build`, sets `main`/`types` to `dist` only in the workflow workspace, publishes via npm Trusted Publishing (OIDC), and the release bot commits `chore(release): <version> [skip ci]` back to the release's branch. Two channels: regular releases from `main` publish as `latest`; pre-releases (`1.2.3-next.0`) from the protected `next` branch publish as `next`. The workflow fails before publishing when the tag is not on the channel's branch or the version suffix does not match the pre-release flag.
 - edit `version` in `package.json` or point `main`/`types` to `dist` in the repo; the workflow owns both;
 - commit `dist/*` (except `dist/.gitkeep`), `ios/Pods`, `vendor/bundle`, or Yarn Berry artifacts;
 - edit generated/lock files by hand (`yarn.lock`, `Podfile.lock`) or run `yarn install` with Yarn 4;
@@ -91,6 +91,7 @@ Never:
 ## Conventions
 
 - Language: English everywhere (code, comments, commits, docs).
+- Branches: stable work targets `main`; work for the next major version targets `next` (published as `@next`), which is merged into `main` for the stable release.
 - Commits: Conventional Commits: `feat(android): ...`, `fix(ios): ...`, `fix: ...`, `docs: ...`, `chore(deps): ...`. The release bot owns `chore(release)`.
 - Formatting: Prettier 2.8.8 (`.prettierrc.js`: single quotes, trailing commas `all`, `arrowParens: 'avoid'`); ESLint `@react-native`. Fix lint on files you touch; do not reformat unrelated lines.
 - License: every `.ts`, `.tsx`, `.java`, `.h`, `.m`, `.mm` file starts with the MIT header (Douglas Nassif Roma Junior). Copy it from an existing file into new files.

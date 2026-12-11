@@ -1,25 +1,34 @@
 # Publishes the package to npm whenever a GitHub release is published.
 #
+# Two release channels, each with its own branch and npm dist-tag:
+#
+#   Release            Tag example       Branch                       npm dist-tag
+#   regular            1.2.3             default branch (main)        latest
+#   pre-release        1.2.3-next.0      next                         next
+#
+# The release's "Set as a pre-release" checkbox picks the channel. The tag must
+# point to a commit of the channel's branch, and a version has a semver
+# pre-release suffix exactly when it is a pre-release; otherwise the job fails
+# before publishing.
+#
 # The version comes from the release tag (`1.2.3` or `v1.2.3`), is written to
-# package.json before `npm publish`, and then committed back to the default
+# package.json before `npm publish`, and then committed back to the channel's
 # branch so the repository matches what is on npm.
 #
 # The published package.json points `main` and `types` to the compiled `dist/`
 # folder. That change only exists in the workflow workspace: the commit pushed
-# back to the default branch carries just the new version, so `main` and
-# `react-native` keep pointing to `src` in the repository.
+# back carries just the new version, so `main` and `react-native` keep pointing
+# to `src` in the repository.
 #
 # Authentication uses npm Trusted Publishing (OIDC), so no token is stored in
 # GitHub. One-time setup on npmjs.com → package → Settings → Trusted Publisher:
 #   Provider: GitHub Actions · Repository: douglasjunior/react-native-pdf-renderer
 #   Workflow filename: publish.yml · Environment: (leave empty)
 #
-# The version commit is pushed by the `douglasjunior-bot` GitHub App, which is on
-# the bypass list of the ruleset that protects the default branch. The App Client ID
-# and private key live in the RELEASE_APP_CLIENT_ID and RELEASE_APP_PRIVATE_KEY secrets.
-#
-# A release marked as "pre-release" is published under the `next` dist-tag
-# instead of `latest`.
+# The version commit is pushed by the `douglasjunior-bot` GitHub App, which must
+# be on the bypass list of the rulesets that protect both branches. The App Client
+# ID and private key live in the RELEASE_APP_CLIENT_ID and RELEASE_APP_PRIVATE_KEY
+# secrets.
 
 name: Publish
 
@@ -49,6 +58,48 @@ jobs:
       - uses: actions/checkout@v7
         with:
           token: ${{ steps.app-token.outputs.token }}
+          fetch-depth: 0 # the channel check below needs the branch history
+
+      - name: Resolve the version and the release channel
+        id: release
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          version="${TAG#v}"
+          if ! node -e 'process.exit(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/.test(process.argv[1]) ? 0 : 1)' "$version"; then
+            echo "::error::Release tag '$TAG' is not a semver version (expected e.g. 1.2.3 or v1.2.3)."
+            exit 1
+          fi
+
+          if [ "$PRERELEASE" = "true" ]; then
+            branch="next"
+            dist_tag="next"
+            if [[ "$version" != *-* ]]; then
+              # npm never accepts the same version twice, so this would take the stable number.
+              echo "::error::Pre-release version '$version' needs a pre-release suffix, e.g. $version-next.0."
+              exit 1
+            fi
+          else
+            branch="$DEFAULT_BRANCH"
+            dist_tag="latest"
+            if [[ "$version" == *-* ]]; then
+              echo "::error::Version '$version' has a pre-release suffix: mark the release as a pre-release to publish it under 'next'."
+              exit 1
+            fi
+          fi
+
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "origin/$branch"; then
+            echo "::error::Tag '$TAG' is not on the '$branch' branch, which the ${dist_tag} channel publishes from."
+            exit 1
+          fi
+
+          {
+            echo "version=$version"
+            echo "branch=$branch"
+            echo "dist-tag=$dist_tag"
+          } >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v7
         with:
@@ -59,22 +110,10 @@ jobs:
         # Trusted Publishing (OIDC) requires npm >= 11.5.1.
         run: npm install -g npm@^11.5.1
 
-      - name: Read the version from the release tag
-        id: version
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: |
-          version="${TAG#v}"
-          if ! node -e 'process.exit(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/.test(process.argv[1]) ? 0 : 1)' "$version"; then
-            echo "::error::Release tag '$TAG' is not a semver version (expected e.g. 1.2.3 or v1.2.3)."
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-
       - run: yarn install --frozen-lockfile
 
       - name: Set the version in the package
-        run: npm pkg set "version=${{ steps.version.outputs.version }}"
+        run: npm pkg set "version=${{ steps.release.outputs.version }}"
 
       - run: yarn build
 
@@ -82,7 +121,7 @@ jobs:
         run: npm pkg set main=dist types=dist
 
       - name: Publish to npm
-        run: npm publish --access public --tag "${{ github.event.release.prerelease && 'next' || 'latest' }}"
+        run: npm publish --access public --tag "${{ steps.release.outputs.dist-tag }}"
 
       - name: Read the App's bot user id
         id: bot
@@ -91,10 +130,10 @@ jobs:
           SLUG: ${{ steps.app-token.outputs.app-slug }}
         run: echo "id=$(gh api "/users/${SLUG}%5Bbot%5D" --jq .id)" >> "$GITHUB_OUTPUT"
 
-      - name: Commit the version to ${{ github.event.repository.default_branch }}
+      - name: Commit the version to ${{ steps.release.outputs.branch }}
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-          BRANCH: ${{ github.event.repository.default_branch }}
+          VERSION: ${{ steps.release.outputs.version }}
+          BRANCH: ${{ steps.release.outputs.branch }}
         run: |
           git config user.name "${{ steps.app-token.outputs.app-slug }}[bot]"
           git config user.email "${{ steps.bot.outputs.id }}+${{ steps.app-token.outputs.app-slug }}[bot]@users.noreply.github.com"
