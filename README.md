@@ -129,6 +129,8 @@ Using npm:
 npm i -S react-native-pdf-renderer
 ```
 
+To try the next major version before its stable release, install the `next` tag (`yarn add react-native-pdf-renderer@next`). Pre-releases can still change before the stable release.
+
 ### 2. iOS CocoaPods Setup
 
 Navigate to your `ios` folder and run `pod install`:
