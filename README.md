@@ -13,7 +13,7 @@
   <a href="https://www.npmjs.com/package/react-native-pdf-renderer"><img src="https://img.shields.io/npm/v/react-native-pdf-renderer?style=flat-square&color=3FD0FF" alt="npm version"></a>
   <a href="https://www.npmjs.com/package/react-native-pdf-renderer"><img src="https://img.shields.io/npm/dt/react-native-pdf-renderer?style=flat-square&color=FF6A8E" alt="npm downloads"></a>
   <img src="https://img.shields.io/badge/platform-Android_%7C_iOS-lightgrey?style=flat-square" alt="Platform Android and iOS">
-  <img src="https://img.shields.io/badge/React_Native->=0.80.0-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React Native >= 0.80.0">
+  <img src="https://img.shields.io/badge/React_Native->=0.82.0-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React Native >= 0.82.0">
   <img src="https://img.shields.io/badge/TypeScript-strict-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript strict">
   <a href="https://github.com/douglasjunior/react-native-pdf-renderer/pulls"><img src="https://img.shields.io/badge/PRs-welcome-22C55E?style=flat-square" alt="PRs welcome"></a>
 </p>
@@ -76,15 +76,22 @@ The main reason why this library was created is to **avoid using third-party nat
 
 Every React Native developer knows (or will discover soon) [the pain of updating the React Native ecosystem](https://x.com/flexbox_/status/1806786055057674337) whenever a new major Android or iOS version comes out. Third-party native wrappers often become abandoned, break during Gradle or Xcode updates, or introduce incompatible native architectures.
 
-Here, we eliminate this friction entirely:
+Here, the PDF engine is the one the OS already ships, so there is nothing extra to break when Android, iOS or React Native moves forward:
 
-- ⚛️ **Pure Platform Native:** Relies exclusively on official platform SDK engines: [PdfRenderer](https://developer.android.com/reference/android/graphics/pdf/PdfRenderer) on Android and [PDFKit](https://developer.apple.com/documentation/pdfkit) on iOS.
-- 🛡️ **Zero Native Bloat:** Zero third-party C++/Java/Obj-C dependencies to link, compile, or debug during React Native upgrades.
-- 🔍 **Pinch-to-Zoom & Pan:** Smooth, continuous gesture-based scaling with configurable zoom ceilings and scale tracking.
-- 📑 **Single & Multi-Page Modes:** Seamless vertical continuous scroll for multi-page documents, or single-page view for thumbnail covers.
-- 🛡️ **OOM & Canvas Crash Prevention:** Built-in `maxPageResolution` safeguards on Android prevent out-of-memory bitmap allocations during deep zooms.
-- 📘 **TypeScript Included:** Written in TypeScript with complete prop definitions and IntelliSense documentation.
-- 🧪 **Mock Ready:** Pre-configured Jest mock included for painless snapshot and unit testing.
+- ⚛️ **Pure Platform Native:** Renders with the engines built into the OS: [PdfRenderer](https://developer.android.com/reference/android/graphics/pdf/PdfRenderer) on Android and [PDFKit](https://developer.apple.com/documentation/pdfkit) on iOS. No WebView, no bundled PDF engine.
+- 🛡️ **Zero Third-Party Native Code:** No C++/Java/Obj-C libraries to link, compile or patch during React Native upgrades, and no JS `dependencies` either. Built for the New Architecture (Fabric).
+- 🔍 **Text Search with Highlights:** `search(query, { highlight, maxResults })` resolves with the matches (page and rectangles in PDF points), highlights them on the pages, and `focusSearchMatch` jumps to any result.
+- 🔗 **Interactive Links:** Links to other pages of the document are followed on tap. URL links fire `onLinkPress({ url })`, and your app decides whether to open them.
+- 🔐 **Password-Protected PDFs:** Open encrypted files with the `password` prop. `onError` tells a wrong or missing password (`'password'`) apart from a broken file (`'invalid'`).
+- ♿ **Accessible by Default:** TalkBack and VoiceOver read page text, links and image alt text. Android screen reader texts ship in English, Spanish and Brazilian Portuguese.
+- 🖍️ **Annotations & Text Selection:** Highlights and sticky notes render on both platforms. On iOS users can also select and copy text (`selectable` turns it off).
+- 🤏 **Pinch-to-Zoom & Navigation:** Pinch and double-tap zoom up to `maxZoom`, `scrollToIndex` and `initialPageIndex` to jump to a page, and `onPageChange` / `onScaleChange` to follow the user.
+- 📑 **Scroll or Thumbnail:** Vertical continuous scroll for full documents, or `singlePage` mode for static cover previews.
+- 🧯 **OOM Crash Guard:** `maxPageResolution` caps bitmap size on Android, so deep zooms on large pages do not run out of memory.
+- 📘 **Typed & Testable:** Written in TypeScript with documented props, methods and events, plus a bundled Jest mock that includes the ref methods.
+
+> [!NOTE]
+> Search, links, passwords, annotations and screen reader page content rely on PDF engine APIs from Android 15 (also on Android 11–14 with a recent Google Play system update), so they are not available on Android 7–10. Rendering, zoom and navigation work everywhere. See [Feature Compatibility](./COMPATIBILITY.md).
 
 ---
 
@@ -100,9 +107,11 @@ Here, we eliminate this friction entirely:
 
 | Platform / Tool | Minimum Version | Notes |
 |---|---|---|
-| **React Native** | `>= 0.80.0` | Old & New Architecture support |
-| **iOS** | `>= 12.0` | Uses native `PDFKit` |
-| **Android** | `API 21+` (Android 5.0+) | Uses native `android.graphics.pdf.PdfRenderer` |
+| **React Native** | `>= 0.82.0` | New Architecture (the only one since React Native 0.82) |
+| **iOS** | `>= 16.4` | Uses native `PDFKit` |
+| **Android** | `API 24+` (Android 7.0+) | Uses native `android.graphics.pdf.PdfRenderer` |
+
+Some features depend on the OS version: see [Feature Compatibility](./COMPATIBILITY.md).
 
 ---
 
@@ -119,6 +128,8 @@ Using npm:
 ```bash
 npm i -S react-native-pdf-renderer
 ```
+
+To try the next major version before its stable release, install the `next` tag (`yarn add react-native-pdf-renderer@next`). Pre-releases can still change before the stable release.
 
 ### 2. iOS CocoaPods Setup
 
@@ -285,11 +296,14 @@ For a comprehensive real-world example featuring scale indicators, full-screen t
 | `maxZoom` | `number` | `5` | Maximum allowable zoom scale factor. |
 | `maxPageResolution` | `number` | `2048` | *(Android only)* Maximum page resolution (width/height) in pixels when zooming. Designed to prevent Android OOM / Canvas crashes when zooming deeply ([#26](https://github.com/douglasjunior/react-native-pdf-renderer/issues/26)). |
 | `singlePage` | `boolean` | `false` | Renders only the first page without scrolling. Ideal for displaying document thumbnails. |
+| `selectable` | `boolean` | `true` | *(iOS only)* Lets the user select and copy text with a long press. Android has no text selection. |
+| `password` | `string` | — | Password used to open a password-protected PDF. Ignored when the file does not need one. Changing it reloads the document. Not available on every Android version: see [Feature Compatibility](./COMPATIBILITY.md). |
 | `onPageChange` | `(current: number, total: number) => void` | — | Callback invoked when the user scrolls between pages. `current` is zero-indexed. |
 | `onScaleChange` | `(scale: number) => void` | — | Invoked when the zoom scale changes: continuously during pinch gestures and on double-tap zoom on both platforms. On iOS, zoom animations can also report intermediate values; on Android, double-tap zoom reports the final value at once. `1` is the unzoomed baseline: fit-to-width in multi-page mode and fit-to-center in single-page mode on Android, or the fitted size provided by PDFKit on iOS. The value never exceeds `maxZoom`. |
-| `onError` | `(event: { reason: 'password' \| 'invalid' }) => void` | — | Callback invoked when the PDF fails to load. `reason` is `'password'` when the file requires a password to open, and `'invalid'` for any other failure (missing, unreadable or corrupted file). |
+| `onLinkPress` | `(event: { url: string }) => void` | — | Invoked when the user taps a link to a URL (`https:`, `mailto:`, `tel:`...). The library never opens it: call `Linking.openURL(url)` if you want to. Links to pages of the same document are followed automatically. Not available on every Android version: see [Feature Compatibility](./COMPATIBILITY.md). |
+| `onError` | `(event: { reason: 'password' \| 'invalid' }) => void` | — | Callback invoked when the PDF fails to load. `reason` is `'password'` when the file requires a password that was not given or is wrong (or the device cannot open password-protected files), and `'invalid'` for any other failure (missing, unreadable or corrupted file). |
 | `style` | `StyleProp<ViewStyle>` | — | Styles applied to the native view container. *(Note: border radius is not directly supported; see [Limitations](#border-radius)).* |
-| `testID` | `string` | — | Optional identifier used to locate this view in automated end-to-end testing. |
+| `testID` | `string` | — | Optional identifier used to locate this view in automated end-to-end testing (`resource-id` on Android, accessibility identifier on iOS). |
 
 ### `<PdfRendererView />` Methods
 
@@ -320,24 +334,50 @@ const App = () => {
 export default App;
 ```
 
+Searching the document:
+
+```tsx
+import { PdfRendererViewSearchError } from 'react-native-pdf-renderer';
+
+const search = async (query: string) => {
+  try {
+    const matches = await pdfRef.current?.search(query);
+    if (matches?.length) {
+      pdfRef.current?.focusSearchMatch(0);
+    }
+  } catch (error) {
+    if (error instanceof PdfRendererViewSearchError && error.reason === 'unsupported') {
+      // Hide the search UI on this device.
+    }
+  }
+};
+```
+
 | Method | Type | Description |
 |---|---|---|
 | `scrollToIndex` | `(index: number) => void` | Scrolls to the page at `index`, resetting the zoom first. The index is **zero-based**, the same `current` value reported by `onPageChange`: `0` is the first page and `total - 1` is the last one. Out-of-range indexes are silently ignored, and so is any call while `singlePage` is enabled. When called before the document finishes loading (e.g. in a `useEffect` right after mount), the scroll is applied as soon as it loads. |
+| `search` | `(query: string, options?: { highlight?: boolean; maxResults?: number }) => Promise<PdfRendererViewSearchMatch[]>` | Searches the document for `query`, ignoring case, and resolves with the matches in reading order, all of them or the first `maxResults` (when the result has exactly that many, the document may have more): `{ page, rects }`, where `page` is zero-based and `rects` has one `{ x, y, width, height }` per line of the match, in PDF points from the top-left corner of the page as displayed (rotation included). Matches are highlighted until `clearSearch`, another search or a document change; pass `highlight: false` to skip that. Rejects with a `RangeError` when `maxResults` is not a positive integer, and with a `PdfRendererViewSearchError` whose `reason` is `'unsupported'` when the device cannot search, or `'cancelled'` when another search starts, `clearSearch` is called, the document changes, reloads or fails to open, no document is open, or the view unmounts first. Called right after changing `source`, or before the document finishes loading, it runs on that document as soon as it opens. Scanned pages have no text, so they never match. Not available on every Android version: see [Feature Compatibility](./COMPATIBILITY.md). |
+| `focusSearchMatch` | `(index: number) => void` | Scrolls to the match at `index` of the array resolved by `search`, resetting the zoom first, and marks it with a stronger highlight. The scroll is skipped while `singlePage` is enabled. Out-of-range indexes are ignored. |
+| `clearSearch` | `() => void` | Removes the highlights of the last search and cancels it if it is still running. |
 
 ---
 
 ## ⚠ Limitations & Caveats
 
-### Page Interactions
+### Feature Support per OS Version
 
-Because Android renders PDF pages as full bitmap images via `android.graphics.pdf.PdfRenderer`, native text selection, screen reader accessibility for PDF contents, and hyperlink clicks within the PDF are not supported on Android.
+Links, text search, screen reader access to the page content, annotations and password-protected PDFs depend on what the OS PDF engine offers, so some of them are not available on older Android versions. Text selection is available on iOS only. See [Feature Compatibility](./COMPATIBILITY.md) for the full list.
 
 > [!TIP]
-> If text selection or interactive document links are critical for your use case, we recommend adding an action button to open the PDF in the platform's external system viewer.
+> If text selection or interactive document links are critical for your use case on every device, we recommend adding an action button to open the PDF in the platform's external system viewer.
+
+### Screen Reader Texts on Android
+
+On Android the library announces the document, pages, images and links with its own texts, available in English, Spanish and Brazilian Portuguese. To change them or add a language, declare the same string names in your app's resources (for example `android/app/src/main/res/values-fr/strings.xml`); see the [library's `strings.xml`](./android/src/main/res/values/strings.xml) for the names. On iOS these texts come from PDFKit in the system language.
 
 ### Password-Protected PDFs
 
-PDFs that require a password to open are not supported. On both platforms they trigger `onError` with `reason: 'password'` instead of rendering. PDFs protected only by an owner password (e.g. restricted editing or printing) open normally.
+Pass the password with the `password` prop. Without it, with a wrong one, or on devices that cannot open password-protected PDFs, `onError` is invoked with `reason: 'password'` instead of rendering. PDFs protected only by an owner password (e.g. restricted editing or printing) open normally.
 
 ### Size Measuring
 

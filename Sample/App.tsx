@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Button,
+  Linking,
   Modal,
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import PdfRendererView, {
   PdfRendererViewRefType,
+  PdfRendererViewSearchError,
+  PdfRendererViewSearchMatch,
 } from 'react-native-pdf-renderer';
 import { File, Paths } from 'expo-file-system';
 // import ReactNativeBlobUtil from 'react-native-blob-util';
@@ -35,6 +39,20 @@ const styles = StyleSheet.create({
   pageButton: {
     flex: 1,
   },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    marginTop: 8,
+  },
+  searchInput: {
+    flex: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
   pdf: {
     margin: 24,
     backgroundColor: 'transparent',
@@ -53,6 +71,68 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
 });
+
+type SearchBarProps = {
+  pdfRef: RefObject<PdfRendererViewRefType | null>;
+};
+
+const SearchBar = ({ pdfRef }: SearchBarProps) => {
+  const [query, setQuery] = useState('');
+  const [matches, setMatches] = useState<PdfRendererViewSearchMatch[]>([]);
+  const [focused, setFocused] = useState(-1);
+
+  const search = async () => {
+    try {
+      const found = (await pdfRef.current?.search(query)) ?? [];
+      setMatches(found);
+      setFocused(-1);
+    } catch (error) {
+      if (
+        error instanceof PdfRendererViewSearchError &&
+        error.reason === 'cancelled'
+      ) {
+        return;
+      }
+      Alert.alert('Search', String(error));
+    }
+  };
+
+  const focus = (step: number) => {
+    if (matches.length === 0) {
+      return;
+    }
+    const next = (focused + step + matches.length) % matches.length;
+    setFocused(next);
+    pdfRef.current?.focusSearchMatch(next);
+  };
+
+  const clear = () => {
+    pdfRef.current?.clearSearch();
+    setMatches([]);
+    setFocused(-1);
+  };
+
+  return (
+    <View style={styles.searchBar}>
+      <TextInput
+        style={styles.searchInput}
+        placeholder="Search"
+        value={query}
+        onChangeText={setQuery}
+        onSubmitEditing={search}
+        returnKeyType="search"
+        autoCapitalize="none"
+        autoCorrect={false}
+      />
+      <Text>
+        {matches.length > 0 ? `${focused + 1}/${matches.length}` : ''}
+      </Text>
+      <Button title="<" onPress={() => focus(-1)} />
+      <Button title=">" onPress={() => focus(1)} />
+      <Button title="Clear" onPress={clear} />
+    </View>
+  );
+};
 
 const PdfView = ({ source }: { source: string }) => {
   const [totalPages, setTotalPages] = useState(0);
@@ -89,6 +169,7 @@ const PdfView = ({ source }: { source: string }) => {
           />
         </View>
       </View>
+      <SearchBar pdfRef={pdfRef} />
       <View
         style={[
           styles.pdfWrapper,
@@ -111,9 +192,16 @@ const PdfView = ({ source }: { source: string }) => {
             console.log('onScaleChange', { scale: newScale });
             setScale(newScale);
           }}
-          onError={() => {
-            console.warn('Error loading PDF');
-            Alert.alert('Error', 'Error loading PDF');
+          onError={({ reason }) => {
+            console.warn('Error loading PDF', { reason });
+            Alert.alert('Error', `Error loading PDF (${reason})`);
+          }}
+          onLinkPress={({ url }) => {
+            console.log('onLinkPress', { url });
+            Alert.alert('Open link?', url, [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Open', onPress: () => Linking.openURL(url) },
+            ]);
           }}
         />
         <View style={styles.pageIndicatorContainer}>

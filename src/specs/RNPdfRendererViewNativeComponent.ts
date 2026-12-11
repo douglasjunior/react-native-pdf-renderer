@@ -29,6 +29,7 @@ export type NativeParams = {
   initialPageIndex?: CodegenTypes.Int32;
   singlePage: boolean;
   maxZoom: CodegenTypes.Float;
+  password?: string;
 };
 
 type PageChangeEventPayload = {
@@ -40,6 +41,20 @@ type ScaleChangeEventPayload = {
   scale: CodegenTypes.Float;
 };
 
+type LinkPressEventPayload = {
+  url: string;
+};
+
+// `status` is 'found', 'unsupported' or 'cancelled': every request gets exactly one.
+// `matches` is JSON, one array per match: [page, x, y, width, height, ...one group per line].
+// A search can return over 100k matches, and one string crosses to JavaScript far faster
+// than one native map per match and per rectangle.
+type SearchResultEventPayload = {
+  requestId: CodegenTypes.Int32;
+  status: string;
+  matches: string;
+};
+
 type ErrorEventPayload = {
   reason: string;
 };
@@ -47,10 +62,13 @@ type ErrorEventPayload = {
 export interface NativeProps extends ViewProps {
   maxPageResolution: CodegenTypes.Float;
   distanceBetweenPages: CodegenTypes.Float;
+  selectable?: CodegenTypes.WithDefault<boolean, true>;
   params: NativeParams;
   onPageChange: CodegenTypes.BubblingEventHandler<PageChangeEventPayload>;
   onScaleChange: CodegenTypes.BubblingEventHandler<ScaleChangeEventPayload>;
   onError: CodegenTypes.BubblingEventHandler<ErrorEventPayload>;
+  onLinkPress: CodegenTypes.BubblingEventHandler<LinkPressEventPayload>;
+  onSearchResult: CodegenTypes.BubblingEventHandler<SearchResultEventPayload>;
 }
 
 interface NativeCommands {
@@ -59,10 +77,29 @@ interface NativeCommands {
     index: CodegenTypes.Int32,
     source: string,
   ) => void;
+  search: (
+    viewRef: React.ElementRef<HostComponent<NativeProps>>,
+    requestId: CodegenTypes.Int32,
+    query: string,
+    highlight: boolean,
+    // 0 means no limit.
+    maxResults: CodegenTypes.Int32,
+    source: string,
+  ) => void;
+  focusSearchMatch: (
+    viewRef: React.ElementRef<HostComponent<NativeProps>>,
+    index: CodegenTypes.Int32,
+  ) => void;
+  clearSearch: (viewRef: React.ElementRef<HostComponent<NativeProps>>) => void;
 }
 
 export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
-  supportedCommands: ['scrollToIndex'],
+  supportedCommands: [
+    'scrollToIndex',
+    'search',
+    'focusSearchMatch',
+    'clearSearch',
+  ],
 });
 
 export default codegenNativeComponent<NativeProps>(

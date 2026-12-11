@@ -27,25 +27,41 @@
 #import <UIKit/UIKit.h>
 #import <PDFKit/PDFKit.h>
 
-#ifdef RCT_NEW_ARCH_ENABLED
-#else
-#import <React/RCTComponent.h>
-#endif
+#import "RNPDFSearchController.h"
+
+NS_ASSUME_NONNULL_BEGIN
+
+@class RNPDFView;
+
+@protocol RNPDFViewEventDelegate <NSObject>
+-(void) pdfView:(RNPDFView*) view didChangePage:(NSUInteger) pageIndex total:(NSUInteger) total;
+-(void) pdfView:(RNPDFView*) view didChangeScale:(CGFloat) scale;
+-(void) pdfView:(RNPDFView*) view didFailWithReason:(NSString*) reason;
+-(void) pdfView:(RNPDFView*) view didPressLink:(NSString*) url;
+-(void) pdfView:(RNPDFView*) view didFinishSearch:(NSInteger) requestId status:(RNPDFSearchStatus) status matches:(NSArray<RNPDFSearchMatch*>*) matches;
+@end
 
 @interface RNPDFView: PDFView
 
-#ifdef RCT_NEW_ARCH_ENABLED
-#else
-@property (nonatomic, copy) RCTBubblingEventBlock onRnPdfPageChange;
-@property (nonatomic, copy) RCTBubblingEventBlock onRnPdfError;
-@property (nonatomic, copy) RCTBubblingEventBlock onRnPdfScaleChange;
-#endif
+@property (nonatomic, weak, nullable) id<RNPDFViewEventDelegate> eventDelegate;
 
-FOUNDATION_EXPORT NSNotificationName const RNPDFViewErrorNotification;
-FOUNDATION_EXPORT NSNotificationName const RNPDFViewScaleChangeNotification;
--(void) setDistanceBetweenPages:(NSNumber*) distance;
--(void) setParams:(NSDictionary*) params;
--(void) scrollToIndex:(NSInteger) index;
+/// Opens the local file at `source`; an empty source closes the document.
+-(void) loadSource:(NSString*) source
+          password:(NSString*) password
+  initialPageIndex:(NSInteger) initialPageIndex
+        singlePage:(BOOL) singlePage
+           maxZoom:(CGFloat) maxZoom;
+-(void) setDistanceBetweenPages:(CGFloat) distance;
+-(void) setSelectable:(BOOL) selectable;
 -(void) scrollToIndex:(NSInteger) index source:(NSString*) source;
+-(void) search:(NSString*) query
+     requestId:(NSInteger) requestId
+     highlight:(BOOL) highlight
+    maxResults:(NSUInteger) maxResults
+        source:(NSString*) source;
+-(void) focusSearchMatch:(NSInteger) index;
+-(void) clearSearch;
 
 @end
+
+NS_ASSUME_NONNULL_END

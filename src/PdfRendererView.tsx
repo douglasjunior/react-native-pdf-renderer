@@ -40,6 +40,11 @@ import PdfRendererNative, {
   Commands,
   NativeParams,
 } from './specs/RNPdfRendererViewNativeComponent';
+import {
+  PdfRendererViewSearchMatch,
+  PdfRendererViewSearchOptions,
+  useSearch,
+} from './search';
 
 export type PdfRendererViewPropsType = {
   testID?: string;
@@ -96,6 +101,35 @@ export type PdfRendererViewPropsType = {
    */
   singlePage?: boolean;
   /**
+   * Password used to open a password-protected PDF. Ignored when the file does not need one.
+   *
+   * Supported on iOS and on Android 15+ (and Android 11-14 with recent Google Play system
+   * updates). Elsewhere, and when the password is wrong, `onError` is invoked with
+   * `reason: 'password'`.
+   *
+   * Changing it reloads the document.
+   */
+  password?: string;
+  /**
+   * (iOS only)
+   *
+   * Lets the user select and copy text with a long press. Android has no text selection.
+   *
+   * Default: true
+   */
+  selectable?: boolean;
+  /**
+   * Invoked when the user taps a link to a web page or any other URL (`mailto:`, `tel:`...).
+   *
+   * The library never opens the URL itself: open it with `Linking.openURL` if you want to.
+   * Links to pages inside the document are followed automatically and do not invoke it.
+   *
+   * Android 15+ (and Android 11-14 with recent Google Play system updates) and iOS.
+   *
+   * @param event the link `url`
+   */
+  onLinkPress?: (event: PdfRendererViewLinkPressEventType) => void;
+  /**
    * Invoked on pages scroll.
    *
    * @param page current page number
@@ -119,7 +153,8 @@ export type PdfRendererViewPropsType = {
    * Invoked when the PDF fails to load.
    *
    * `reason` tells why:
-   * - `'password'`: the file requires a password to open (not supported).
+   * - `'password'`: the file requires a password that was not given or is wrong, or this
+   *   device cannot open password-protected files (see `password`).
    * - `'invalid'`: the file is missing, unreadable, corrupted or not a PDF.
    *
    * @param event error details
@@ -141,11 +176,49 @@ export type PdfRendererViewRefType = {
    * @param index 0-based page index
    */
   scrollToIndex: (index: number) => void;
+  /**
+   * Searches the document for `query`, ignoring case, and resolves with the matches in
+   * reading order: all of them, or the first `maxResults`. By default the matches are highlighted on the pages until
+   * `clearSearch` is called, another search starts or the document changes.
+   *
+   * Rejects with a `RangeError` when `maxResults` is not a positive integer, and with a
+   * `PdfRendererViewSearchError` whose `reason` is `'unsupported'` when this
+   * device cannot search, or `'cancelled'` when another search starts, `clearSearch` is
+   * called, the document changes, reloads or fails to open, no document is open, or the view
+   * unmounts first.
+   *
+   * iOS, Android 15+ and Android 11-14 with recent Google Play system updates.
+   * Scanned pages have no text, so they never match.
+   *
+   * @param query text to look for
+   * @param options search options
+   */
+  search: (
+    query: string,
+    options?: PdfRendererViewSearchOptions,
+  ) => Promise<PdfRendererViewSearchMatch[]>;
+  /**
+   * Scrolls to a match of the last search, resetting the zoom first, and marks it with a
+   * stronger highlight. The scroll is skipped when `singlePage` is set.
+   *
+   * Does nothing when the index is out of range.
+   *
+   * @param index index in the array resolved by `search`
+   */
+  focusSearchMatch: (index: number) => void;
+  /**
+   * Removes the highlights of the last search and cancels it if it is still running.
+   */
+  clearSearch: () => void;
 };
 
 type OnPageChangeEventType = {
   position: number;
   total: number;
+};
+
+export type PdfRendererViewLinkPressEventType = {
+  url: string;
 };
 
 export type PdfRendererViewErrorEventType = {
@@ -169,6 +242,7 @@ const PdfRendererView = (
     onPageChange,
     onScaleChange,
     onError = undefined,
+    onLinkPress,
     style,
     source,
     initialPageIndex = 0,
@@ -176,6 +250,8 @@ const PdfRendererView = (
     distanceBetweenPages = 16,
     maxZoom = 5,
     maxPageResolution = 2048,
+    password,
+    selectable = true,
   }: PdfRendererViewPropsType,
   ref: React.ForwardedRef<PdfRendererViewRefType>,
 ): React.JSX.Element => {
@@ -200,6 +276,19 @@ const PdfRendererView = (
     commandSource.current = source ?? '';
   }, [source]);
 
+  const params: NativeParams = useMemo(
+    () => ({
+      ...documentParams,
+      singlePage,
+      maxZoom,
+      password,
+    }),
+    [documentParams, singlePage, maxZoom, password],
+  );
+
+  const { search, focusSearchMatch, clearSearch, handleSearchResult } =
+    useSearch(nativeRef, commandSource);
+
   useImperativeHandle(
     ref,
     () => ({
@@ -209,8 +298,11 @@ const PdfRendererView = (
         }
         Commands.scrollToIndex(nativeRef.current, index, commandSource.current);
       },
+      search,
+      focusSearchMatch,
+      clearSearch,
     }),
-    [],
+    [search, focusSearchMatch, clearSearch],
   );
 
   const viewStyles: StyleProp<ViewStyle> = useMemo(
@@ -240,29 +332,27 @@ const PdfRendererView = (
   );
 
   const handleError = useCallback(
-    (event: NativeSyntheticEvent<{ reason?: string }>) => {
+    (event: NativeSyntheticEvent<{ reason: string }>) => {
       if (!onError && __DEV__) {
         console.warn(
           'react-native-pdf-renderer: An error occurred while rendering the PDF.',
-          event.nativeEvent
+          event.nativeEvent,
         );
         return;
       }
       onError?.({
         reason:
-          event.nativeEvent?.reason === 'password' ? 'password' : 'invalid',
+          event.nativeEvent.reason === 'password' ? 'password' : 'invalid',
       });
     },
     [onError],
   );
 
-  const params: NativeParams = useMemo(
-    () => ({
-      ...documentParams,
-      singlePage,
-      maxZoom,
-    }),
-    [documentParams, singlePage, maxZoom],
+  const handleLinkPress = useCallback(
+    (event: NativeSyntheticEvent<PdfRendererViewLinkPressEventType>) => {
+      onLinkPress?.({ url: event.nativeEvent.url });
+    },
+    [onLinkPress],
   );
 
   return (
@@ -271,16 +361,14 @@ const PdfRendererView = (
       testID={testID}
       maxPageResolution={maxPageResolution}
       distanceBetweenPages={distanceBetweenPages}
+      selectable={selectable}
       style={viewStyles}
       params={params}
       onPageChange={handlePageChange}
       onScaleChange={handleScaleChange}
       onError={handleError}
-      // old architecture events for iOS, because iOS require unique names
-      // @ts-ignore
-      onRnPdfPageChange={handlePageChange}
-      onRnPdfScaleChange={handleScaleChange}
-      onRnPdfError={handleError}
+      onLinkPress={handleLinkPress}
+      onSearchResult={handleSearchResult}
     />
   );
 };

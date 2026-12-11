@@ -47,7 +47,7 @@
     "build": "tsc"
   },
   "peerDependencies": {
-    "react-native": ">=0.80"
+    "react-native": ">=0.82"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

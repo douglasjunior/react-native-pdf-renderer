@@ -24,8 +24,9 @@
 //
 
 #import "RNPDFView.h"
+#import "RNPDFSearchController.h"
 
-@interface RNPDFView ()
+@interface RNPDFView () <PDFViewDelegate, RNPDFSearchHost>
 -(void) wakeScaleTracking:(id) sender;
 -(void) onScaleFrame;
 @end
@@ -59,18 +60,27 @@
     NSString *_source;
     NSString *_pendingScrollSource;
     BOOL _waitingForDocumentLayout;
+    BOOL _selectable;
+    RNPDFSearchController *_search;
+    /// The gestures `selectable = NO` turned off, with the state to restore. Weak keys: PDFKit replaces them.
+    NSMapTable<UIGestureRecognizer*, NSNumber*> *_disabledSelectionGestures;
+    BOOL _documentLoading;
     NSUInteger _documentLoad;
     NSUInteger _loadingPageCount;
     PDFPage *_initialPage;
     float _initialPageMaxZoom;
 }
 
-NSNotificationName const RNPDFViewErrorNotification = @"RNPDFViewErrorNotification";
-NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChangeNotification";
-
 -(instancetype) initWithFrame:(CGRect) frame {
     self = [super initWithFrame:frame];
     if (self) {
+        // Links to URLs are reported to JavaScript instead of being opened by PDFKit.
+        self.delegate = self;
+        _selectable = YES;
+        _disabledSelectionGestures = [NSMapTable weakToStrongObjectsMapTable];
+        _source = @"";
+        _search = [[RNPDFSearchController alloc] initWithHost:self];
+
         _scaleTracker = [RNPDFScaleTracker new];
         _scaleTracker.view = self;
 
@@ -89,6 +99,8 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
 
         [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(wakeScaleTracking:)
                                                   name:PDFViewScaleChangedNotification object:self];
+        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(pageDidChange:)
+                                                  name:PDFViewPageChangedNotification object:self];
     }
     return self;
 }
@@ -106,7 +118,7 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
 
 -(void) dealloc {
     [_scaleLink invalidate];
-    [NSNotificationCenter.defaultCenter removeObserver:self name:PDFViewScaleChangedNotification object:self];
+    [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
 -(void) wakeScaleTracking:(id) sender {
@@ -143,10 +155,25 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
     }
     
     _lastScale = scale;
-    
-    [NSNotificationCenter.defaultCenter postNotificationName:RNPDFViewScaleChangeNotification object:self userInfo:@{
-        @"scale": [NSNumber numberWithDouble:scale],
-    }];
+    [self.eventDelegate pdfView:self didChangeScale:scale];
+}
+
+-(void) pageDidChange:(NSNotification*) notification {
+    PDFDocument *document = self.document;
+    if (document == nil || self.currentPage == nil) {
+        return;
+    }
+    [self.eventDelegate pdfView:self didChangePage:[document indexForPage:self.currentPage] total:document.pageCount];
+}
+
+// Called by PDFKit for URL links only: links to pages of the document keep navigating on their own.
+// Implementing it stops PDFKit from opening the URL. It fires after the double-tap wait (about 350 ms).
+-(void) PDFViewWillClickOnLink:(PDFView*) sender withURL:(NSURL*) url {
+    NSString *absoluteURL = url.absoluteString;
+    if (absoluteURL.length == 0) {
+        return;
+    }
+    [self.eventDelegate pdfView:self didPressLink:absoluteURL];
 }
 
 // A password-protected PDF opens as a non-nil PDFDocument with pages, but renders blank until unlocked.
@@ -156,6 +183,8 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
 }
 
 -(void) failDocumentLoad:(NSUInteger) documentLoad reason:(NSString*) reason {
+    _documentLoading = NO;
+    [_search sourceDidFail];
     _loadingPageCount = 0;
     _waitingForDocumentLayout = NO;
     _initialPage = nil;
@@ -167,47 +196,47 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
         if (documentLoad != self->_documentLoad) {
             return;
         }
-        [NSNotificationCenter.defaultCenter postNotificationName:RNPDFViewErrorNotification object:self userInfo:@{
-            @"reason": reason,
-        }];
+        [self.eventDelegate pdfView:self didFailWithReason:reason];
     });
 }
 
--(void) setParams:(NSDictionary*) params {
++(NSURL*) fileURLFromSource:(NSString*) source {
+    NSString *fileURL = [source hasPrefix:@"file://"] ? source : [@"file://" stringByAppendingString:source];
+    return [NSURL URLWithString:fileURL];
+}
+
+-(void) loadSource:(NSString*) source
+          password:(NSString*) password
+  initialPageIndex:(NSInteger) initialPageIndex
+        singlePage:(BOOL) singlePage
+           maxZoom:(CGFloat) maxZoom {
     _scaleReady = NO;
-    NSString *source = [params objectForKey:@"source"];
-    NSString *maxZoomString = [params objectForKey:@"maxZoom"];
-    NSString *singlePageString = [params objectForKey:@"singlePage"];
-    BOOL singlePage = singlePageString != nil ? [singlePageString boolValue] : NO;
     PDFDisplayMode displayMode = singlePage ? kPDFDisplaySinglePage : kPDFDisplaySinglePageContinuous;
     
     NSUInteger documentLoad = ++_documentLoad;
     _initialPage = nil;
+    [_search sourceWillChange:source];
     if (source.length == 0 || (_pendingScrollSource.length > 0 && ![_pendingScrollSource isEqualToString:source])) {
         _pendingScrollIndex = nil;
         _pendingScrollSource = nil;
     }
-    _source = source ?: @"";
+    _source = source;
     if (_pendingScrollIndex != nil) {
         _pendingScrollSource = _source;
     }
     _waitingForDocumentLayout = _source.length > 0;
+    _documentLoading = _waitingForDocumentLayout;
 
     if (_waitingForDocumentLayout) {
-        float maxZoom = maxZoomString != nil ? [maxZoomString floatValue] : 0;
-        
-        if (![source hasPrefix:@"file://"]) {
-            source = [NSString stringWithFormat:@"%@%@", @"file://", source];
+        PDFDocument *pdfDocument = [[PDFDocument alloc] initWithURL:[RNPDFView fileURLFromSource:source]];
+        if (pdfDocument.isLocked && password.length > 0) {
+            [pdfDocument unlockWithPassword:password];
         }
-        
-        NSURL *url = [NSURL URLWithString:source];
-        PDFDocument *pdfDocument = [[PDFDocument alloc] initWithURL:url];
         if (![RNPDFView isRenderableDocument:pdfDocument]) {
             [self failDocumentLoad:documentLoad reason:pdfDocument.isLocked ? @"password" : @"invalid"];
             return;
         }
         _loadingPageCount = pdfDocument.pageCount;
-        NSInteger initialPageIndex = [[params objectForKey:@"initialPageIndex"] integerValue];
         PDFPage *initialPage = !singlePage && initialPageIndex > 0 && (NSUInteger)initialPageIndex < _loadingPageCount
             ? [pdfDocument pageAtIndex:initialPageIndex]
             : nil;
@@ -215,9 +244,7 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
         self.autoScales = YES;
         self.displayDirection = kPDFDisplayDirectionVertical;
         self.displaysPageBreaks = YES;
-        if (@available(iOS 12.0, *)) {
-            self.pageShadowsEnabled = NO;
-        }
+        self.pageShadowsEnabled = NO;
         self.displayMode = displayMode;
         
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -225,9 +252,12 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
                 return;
             }
             self.document = pdfDocument;
+            self->_documentLoading = NO;
+            [self applySelectable];
             self->_initialPage = initialPage;
             self->_initialPageMaxZoom = maxZoom;
             [self applyInitialPage];
+            [self->_search sourceDidLoad];
         });
         
       dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
@@ -246,6 +276,7 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
             self.maxScaleFactor = maxZoom * self.minScaleFactor;
           }
           self->_scaleReady = YES;
+          [self applySelectable];
           [self dispatchScaleChange];
           [self setNeedsLayout];
           self->_waitingForDocumentLayout = NO;
@@ -273,6 +304,7 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
         self.document = nil;
         self.displayMode = displayMode;
         [self dispatchScaleChange];
+        [_search sourceDidLoad];
     }
 }
 
@@ -297,14 +329,14 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
 }
 
 -(void) scrollToIndex:(NSInteger) index {
-    [self scrollToIndex:index source:_source ?: @""];
+    [self scrollToIndex:index source:_source];
 }
 
 -(void) scrollToIndex:(NSInteger) index source:(NSString*) source {
     if (index < 0) {
         return;
     }
-    if (![source isEqualToString:_source ?: @""]) {
+    if (![source isEqualToString:_source]) {
         if (source.length > 0) {
             _pendingScrollIndex = @(index);
             _pendingScrollSource = source;
@@ -325,6 +357,11 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
         return;
     }
 
+    [self resetZoom];
+    [self goToPageTop:[document pageAtIndex:index]];
+}
+
+-(void) resetZoom {
     CGFloat minScale = self.minScaleFactor;
     CGFloat fitScale = self.scaleFactorForSizeToFit;
     if (fitScale > 0 && fitScale != minScale) {
@@ -340,7 +377,6 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
     }
     self.scaleFactor = self.minScaleFactor;
     [self dispatchScaleChange];
-    [self goToPageTop:[document pageAtIndex:index]];
 }
 
 -(void) goToPageTop:(PDFPage*) page {
@@ -366,13 +402,83 @@ NSNotificationName const RNPDFViewScaleChangeNotification = @"RNPDFViewScaleChan
     }
 }
 
--(void) setDistanceBetweenPages:(NSNumber*) distance {
-    float marginBottom = distance != nil && self.displayMode == kPDFDisplaySinglePageContinuous
-    ? [distance floatValue]
-    : 0;
-    
+-(void) setSelectable:(BOOL) selectable {
+    _selectable = selectable;
+    [self applySelectable];
+}
+
+// Text selection comes from the text interaction gestures PDFKit installs on its document view,
+// started by a long press. Links, zoom and scrolling use other gestures, so they keep working.
+// PDFKit enables and disables some of these gestures itself: turning selection back on restores
+// the state each gesture had, instead of enabling all of them.
+-(void) applySelectable {
+    if (_selectable) {
+        for (UIGestureRecognizer *gesture in _disabledSelectionGestures) {
+            gesture.enabled = [[_disabledSelectionGestures objectForKey:gesture] boolValue];
+        }
+        [_disabledSelectionGestures removeAllObjects];
+        return;
+    }
+
+    for (UIGestureRecognizer *gesture in [self selectionGestures]) {
+        if ([_disabledSelectionGestures objectForKey:gesture] == nil) {
+            [_disabledSelectionGestures setObject:@(gesture.enabled) forKey:gesture];
+        }
+        gesture.enabled = NO;
+    }
+    [self clearSelection];
+}
+
+-(NSArray<UIGestureRecognizer*>*) selectionGestures {
+    NSMutableArray<UIGestureRecognizer*> *gestures = [NSMutableArray arrayWithArray:self.documentView.gestureRecognizers ?: @[]];
+    for (UIGestureRecognizer *gesture in self.gestureRecognizers) {
+        if ([gesture isKindOfClass:UILongPressGestureRecognizer.class]) {
+            [gestures addObject:gesture];
+        }
+    }
+    return gestures;
+}
+
+#pragma mark - Search
+
+-(void) search:(NSString*) query
+     requestId:(NSInteger) requestId
+     highlight:(BOOL) highlight
+    maxResults:(NSUInteger) maxResults
+        source:(NSString*) source {
+    [_search search:query requestId:requestId highlight:highlight maxResults:maxResults source:source];
+}
+
+-(void) focusSearchMatch:(NSInteger) index {
+    PDFSelection *match = [_search focusMatchAtIndex:index];
+    if (match == nil || self.displayMode == kPDFDisplaySinglePage) {
+        return;
+    }
+    [self resetZoom];
+    [self goToSelection:match];
+}
+
+-(void) clearSearch {
+    [_search clear];
+}
+
+#pragma mark - RNPDFSearchHost
+
+-(NSString*) searchSource {
+    return _source;
+}
+
+-(BOOL) isLoadingSource {
+    return _documentLoading;
+}
+
+-(void) searchDidFinish:(NSInteger) requestId status:(RNPDFSearchStatus) status matches:(NSArray<RNPDFSearchMatch*>*) matches {
+    [self.eventDelegate pdfView:self didFinishSearch:requestId status:status matches:matches];
+}
+
+-(void) setDistanceBetweenPages:(CGFloat) distance {
+    CGFloat marginBottom = self.displayMode == kPDFDisplaySinglePageContinuous ? distance : 0;
     self.pageBreakMargins = UIEdgeInsetsMake(0, 0, marginBottom, 0);
-    
     [self setNeedsLayout];
 }
 

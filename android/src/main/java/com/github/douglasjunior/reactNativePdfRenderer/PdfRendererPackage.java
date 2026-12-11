@@ -23,51 +23,26 @@
 package com.github.douglasjunior.reactNativePdfRenderer;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 
-import com.facebook.react.BaseReactPackage;
+import com.facebook.react.ReactPackage;
 import com.facebook.react.bridge.NativeModule;
 import com.facebook.react.bridge.ReactApplicationContext;
-import com.facebook.react.module.model.ReactModuleInfo;
-import com.facebook.react.module.model.ReactModuleInfoProvider;
 import com.facebook.react.uimanager.ViewManager;
-import com.github.douglasjunior.reactNativePdfRenderer.modules.PdfRendererViewManager;
 
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
-public class PdfRendererPackage extends BaseReactPackage {
+public class PdfRendererPackage implements ReactPackage {
 
-    @Nullable
+    @NonNull
     @Override
-    public NativeModule getModule(@NonNull String s, @NonNull ReactApplicationContext reactApplicationContext) {
-        if (PdfRendererViewManagerImpl.REACT_MODULE_NAME.equals(s)) {
-            return new PdfRendererViewManager(reactApplicationContext);
-        }
-        return null;
-    }
-
-    @Override
-    public List<ViewManager> createViewManagers(ReactApplicationContext reactContext) {
-        return Collections.singletonList(new PdfRendererViewManager(reactContext));
+    public List<NativeModule> createNativeModules(@NonNull ReactApplicationContext reactContext) {
+        return Collections.emptyList();
     }
 
     @NonNull
     @Override
-    public ReactModuleInfoProvider getReactModuleInfoProvider() {
-        return () -> {
-            Map<String, ReactModuleInfo> map = new HashMap<>();
-            map.put(PdfRendererViewManagerImpl.REACT_MODULE_NAME, new ReactModuleInfo(
-                    PdfRendererViewManagerImpl.REACT_MODULE_NAME, // name
-                    PdfRendererViewManagerImpl.REACT_MODULE_NAME, // className
-                    false,                                  // canOverrideExistingModule
-                    false,                                  // needsEagerInit
-                    false,                                  // isCxxModule
-                    false                                   // isTurboModule
-            ));
-            return map;
-        };
+    public List<ViewManager> createViewManagers(@NonNull ReactApplicationContext reactContext) {
+        return Collections.singletonList(new PdfRendererViewManager());
     }
 }

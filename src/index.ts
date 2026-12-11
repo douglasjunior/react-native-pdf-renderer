@@ -21,8 +21,16 @@
 // SOFTWARE.
 
 export { default } from './PdfRendererView';
+export { PdfRendererViewSearchError } from './search';
+export type {
+  PdfRendererViewSearchErrorReason,
+  PdfRendererViewSearchMatch,
+  PdfRendererViewSearchOptions,
+  PdfRendererViewSearchRect,
+} from './search';
 export type {
   PdfRendererViewErrorEventType,
+  PdfRendererViewLinkPressEventType,
   PdfRendererViewPropsType,
   PdfRendererViewRefType,
 } from './PdfRendererView';

@@ -19,23 +19,33 @@
 //  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 //  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 //  SOFTWARE.
-//
-//  Created by Douglas Nassif Roma Junior on 08/03/23.
-//
 
-#ifdef RCT_NEW_ARCH_ENABLED
-#else
-
-@import Foundation;
-@import UIKit;
-@import PDFKit;
-
-#import <React/RCTViewManager.h>
+#import <Foundation/Foundation.h>
 #import <PDFKit/PDFKit.h>
 
-#import "RNPDFView.h"
+NS_ASSUME_NONNULL_BEGIN
 
-@interface RNPdfRendererModule : RCTViewManager
+/// One occurrence of a query. Each rect is one line of the match, in points from the top-left
+/// corner of the page as it is displayed (crop box, after the page rotation).
+@interface RNPDFSearchMatch : NSObject
+@property (nonatomic, readonly) NSUInteger pageIndex;
+@property (nonatomic, readonly) NSArray<NSValue*> *rects;
 @end
 
-#endif // RCT_NEW_ARCH_ENABLED
+/// One search over a document, run by PDFKit in the background. Main thread only.
+@interface RNPDFSearch : NSObject
+
+-(instancetype) initWithDocument:(PDFDocument*) document;
+
+/// Cancels the running search, if any. The completion of a cancelled search never runs.
+/// Stops after `maxResults` matches, in reading order; 0 for no limit.
+-(void) find:(NSString*) query
+  maxResults:(NSUInteger) maxResults
+  completion:(void (^)(NSArray<PDFSelection*> *matches)) completion;
+-(void) cancel;
+
++(NSArray<RNPDFSearchMatch*>*) matchesFromSelections:(NSArray<PDFSelection*>*) matches inDocument:(PDFDocument*) document;
+
+@end
+
+NS_ASSUME_NONNULL_END
