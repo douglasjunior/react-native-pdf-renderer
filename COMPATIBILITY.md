@@ -12,7 +12,7 @@ The list covers Android 7+ and iOS 16.4+.
 | 11–14 (API 30–34) | Same as 15+ when the device has received the Google Play system update that ships `PdfRendererPreV` (SDK extension 13); otherwise same as 7–10 |
 | 7–10 (API 24–29) | Page rendering, zoom, `scrollToIndex` and `testID` only |
 
-On Android 11–14, `PdfRendererPreV` has not been tested on a real device yet.
+SDK extensions arrive with Google Play system updates, not only with new Android versions: an Android 13 device can have the same extension level as an Android 16 one. Check a device with `adb shell getprop build.version.extensions.s`.
 
 ## Feature matrix
 
@@ -20,7 +20,7 @@ On both platforms a tap on a link is handled about 300 ms after it, once the dou
 
 | Feature | Android | iOS |
 |---|---|---|
-| **Annotations rendering** (highlight, sticky note, stamp, free text) | **15+:** highlight and sticky note. Stamp and free text require Android 16 QPR2+ (SDK extension 18).<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported. |
+| **Annotations rendering** (highlight, sticky note, stamp, free text) | **15+:** highlight and sticky note. Stamp and free text also need SDK extension 18.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported. |
 | **Screen reader: page text** (TalkBack / VoiceOver) | **15+:** text exposed in paragraph blocks, each with its position on screen.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported. |
 | **Screen reader: image alt text** | **15+:** alt text is read as part of the page, without its own position on screen.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported, as its own element with position. |
 | **Screen reader: links** | **15+:** each link is its own element. Links that use a direct destination (`/Dest`) are not included.<br>**11–14:** same as 15+, only with SDK extension 13.<br>**7–10:** not supported. | **16.4+:** supported, all link types. |
