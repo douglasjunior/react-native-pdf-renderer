@@ -31,7 +31,42 @@
 #import <react/renderer/components/rnpdfrenderer_codegen/Props.h>
 #import <react/renderer/components/rnpdfrenderer_codegen/RCTComponentViewHelpers.h>
 
+#include <cmath>
+#include <string>
+
 using namespace facebook::react;
+
+static void AppendJsonNumber(std::string &json, CGFloat value)
+{
+    char buffer[32];
+    snprintf(buffer, sizeof(buffer), ",%g", std::isfinite(value) ? static_cast<double>(value) : 0.0);
+    json += buffer;
+}
+
+/// One array per match: [page, x, y, width, height, ...], four numbers per line. A single
+/// string is much cheaper to send than one JavaScript object per match and per rectangle.
+static std::string MatchesJson(NSArray<RNPDFSearchMatch *> *matches)
+{
+    std::string json;
+    json.reserve(matches.count * 40);
+    json += '[';
+    BOOL first = YES;
+    for (RNPDFSearchMatch *match in matches) {
+        json += first ? "[" : ",[";
+        first = NO;
+        json += std::to_string(match.pageIndex);
+        for (NSValue *value in match.rects) {
+            CGRect rect = value.CGRectValue;
+            AppendJsonNumber(json, rect.origin.x);
+            AppendJsonNumber(json, rect.origin.y);
+            AppendJsonNumber(json, rect.size.width);
+            AppendJsonNumber(json, rect.size.height);
+        }
+        json += ']';
+    }
+    json += ']';
+    return json;
+}
 
 @interface RNPdfRendererComponentView () <RCTRNPdfRendererViewViewProtocol, RNPDFViewEventDelegate>
 @end
@@ -111,26 +146,8 @@ using namespace facebook::react;
     RNPdfRendererViewEventEmitter::OnSearchResult result{};
     result.requestId = static_cast<int>(requestId);
     result.status = status == RNPDFSearchStatusFound ? "found" : "cancelled";
-    for (RNPDFSearchMatch *match in matches) {
-        result.matches.push_back([self searchResultMatch:match]);
-    }
+    result.matches = MatchesJson(matches);
     self.eventEmitter.onSearchResult(result);
-}
-
-- (RNPdfRendererViewEventEmitter::OnSearchResultMatches)searchResultMatch:(RNPDFSearchMatch *)match
-{
-    RNPdfRendererViewEventEmitter::OnSearchResultMatches result{};
-    result.page = static_cast<int>(match.pageIndex);
-    for (NSValue *value in match.rects) {
-        CGRect rect = value.CGRectValue;
-        result.rects.push_back({
-            .x = static_cast<Float>(rect.origin.x),
-            .y = static_cast<Float>(rect.origin.y),
-            .width = static_cast<Float>(rect.size.width),
-            .height = static_cast<Float>(rect.size.height),
-        });
-    }
-    return result;
 }
 
 #pragma mark - Props and commands

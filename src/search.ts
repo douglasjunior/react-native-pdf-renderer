@@ -89,8 +89,25 @@ export class PdfRendererViewSearchError extends Error {
 type SearchResultEventType = {
   requestId: number;
   status: string;
-  matches: PdfRendererViewSearchMatch[];
+  /** JSON, one array per match: `[page, x, y, width, height, ...]`, four numbers per line. */
+  matches: string;
 };
+
+const RECT_LENGTH = 4;
+
+const decodeMatches = (json: string): PdfRendererViewSearchMatch[] =>
+  (JSON.parse(json) as number[][]).map(match => {
+    const rects: PdfRendererViewSearchRect[] = [];
+    for (let i = 1; i < match.length; i += RECT_LENGTH) {
+      rects.push({
+        x: match[i],
+        y: match[i + 1],
+        width: match[i + 2],
+        height: match[i + 3],
+      });
+    }
+    return { page: match[0], rects };
+  });
 
 type PendingSearch = {
   resolve: (matches: PdfRendererViewSearchMatch[]) => void;
@@ -186,7 +203,7 @@ export const useSearch = (
 
       pendingSearches.current.delete(requestId);
       if (status === 'found') {
-        pending.resolve(matches);
+        pending.resolve(decodeMatches(matches));
       } else {
         pending.reject(
           new PdfRendererViewSearchError(

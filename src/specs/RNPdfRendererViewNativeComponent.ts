@@ -45,20 +45,14 @@ type LinkPressEventPayload = {
   url: string;
 };
 
-// Codegen only accepts inline object literals and `T[]` arrays in event payloads.
 // `status` is 'found', 'unsupported' or 'cancelled': every request gets exactly one.
+// `matches` is JSON, one array per match: [page, x, y, width, height, ...one group per line].
+// A search can return over 100k matches, and one string crosses to JavaScript far faster
+// than one native map per match and per rectangle.
 type SearchResultEventPayload = {
   requestId: CodegenTypes.Int32;
   status: string;
-  matches: {
-    page: CodegenTypes.Int32;
-    rects: {
-      x: CodegenTypes.Float;
-      y: CodegenTypes.Float;
-      width: CodegenTypes.Float;
-      height: CodegenTypes.Float;
-    }[];
-  }[];
+  matches: string;
 };
 
 type ErrorEventPayload = {

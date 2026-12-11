@@ -47,7 +47,9 @@ public class PdfRendererViewManager extends SimpleViewManager<PdfRendererRecycle
         implements RNPdfRendererViewManagerInterface<PdfRendererRecyclerView>,
         PdfRendererRecyclerView.PdfRendererRecyclerViewListener {
     public static final String NAME = "RNPdfRendererView";
-    private static final Executor SEARCH_EVENT_EXECUTOR = Executors.newSingleThreadExecutor();
+    /** Builds search result payloads, which can be large, off the main thread. */
+    private static final Executor SEARCH_EVENT_EXECUTOR =
+            Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "PdfSearchEvents"));
 
     private final ViewManagerDelegate<PdfRendererRecyclerView> mDelegate = new RNPdfRendererViewManagerDelegate<>(this);
 

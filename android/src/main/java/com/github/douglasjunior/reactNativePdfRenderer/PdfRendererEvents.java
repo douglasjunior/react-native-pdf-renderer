@@ -28,7 +28,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.facebook.react.bridge.Arguments;
-import com.facebook.react.bridge.WritableArray;
 import com.facebook.react.bridge.WritableMap;
 import com.facebook.react.uimanager.events.Event;
 import com.github.douglasjunior.reactNativePdfRenderer.modules.content.PdfSearchMatch;
@@ -69,38 +68,39 @@ final class PdfRendererEvents {
         return new PdfRendererEvent(surfaceId, viewId, "onError", data, false);
     }
 
-    /** Builds one map per match: call it off the main thread for large results. */
+    /** {@code result} is null unless the status is {@link PdfSearchStatus#FOUND}. */
     static Event<?> searchResult(int surfaceId, int viewId, int requestId, PdfSearchStatus status,
                                  @Nullable PdfSearchResult result) {
         var data = Arguments.createMap();
         data.putInt("requestId", requestId);
         data.putString("status", status.value);
-        data.putArray("matches", toMatchArray(result == null ? Collections.emptyList() : result.matches));
+        data.putString("matches", toMatchesJson(result == null ? Collections.emptyList() : result.matches));
         return new PdfRendererEvent(surfaceId, viewId, "onSearchResult", data, false);
     }
 
-    private static WritableArray toMatchArray(List<PdfSearchMatch> matches) {
-        var array = Arguments.createArray();
-        for (var match : matches) {
-            var rects = Arguments.createArray();
-            for (var rect : match.rects) {
-                rects.pushMap(toRectMap(rect));
+    /**
+     * One array per match: {@code [page, x, y, width, height, ...]}, four numbers per line. A
+     * single string is much cheaper to send than one native map per match and per rectangle.
+     */
+    private static String toMatchesJson(List<PdfSearchMatch> matches) {
+        var json = new StringBuilder(matches.size() * 40).append('[');
+        for (var i = 0; i < matches.size(); i++) {
+            var match = matches.get(i);
+            if (i > 0) json.append(',');
+            json.append('[').append(match.pageIndex);
+            for (RectF rect : match.rects) {
+                appendNumber(json, rect.left);
+                appendNumber(json, rect.top);
+                appendNumber(json, rect.width());
+                appendNumber(json, rect.height());
             }
-            var item = Arguments.createMap();
-            item.putInt("page", match.pageIndex);
-            item.putArray("rects", rects);
-            array.pushMap(item);
+            json.append(']');
         }
-        return array;
+        return json.append(']').toString();
     }
 
-    private static WritableMap toRectMap(RectF rect) {
-        var map = Arguments.createMap();
-        map.putDouble("x", rect.left);
-        map.putDouble("y", rect.top);
-        map.putDouble("width", rect.width());
-        map.putDouble("height", rect.height());
-        return map;
+    private static void appendNumber(StringBuilder json, float value) {
+        json.append(',').append(Float.isFinite(value) ? value : 0);
     }
 
     /**
