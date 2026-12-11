@@ -1,3 +1,12 @@
+> [!TIP]
+> **The new version is here!** `4.0.0-next.0` adds **text search** with highlights, **links**, **password-protected PDFs**, **annotations** and **screen reader support** on Android, and **text selection control** on iOS. Try it and tell us how it goes:
+>
+> ```bash
+> yarn add react-native-pdf-renderer@next
+> ```
+>
+> It requires React Native 0.82+ (New Architecture) and iOS 16.4+. Read the [release notes](https://github.com/douglasjunior/react-native-pdf-renderer/releases/tag/4.0.0-next.0) and the [`next` README](https://github.com/douglasjunior/react-native-pdf-renderer/tree/next#readme), and [open an issue](https://github.com/douglasjunior/react-native-pdf-renderer/issues/new) for anything that does not work.
+
 <p align="center">
   <img src="docs/cover.svg" alt="React Native PDF Renderer - Pure native, zoomable PDF viewer for Android and iOS" width="800">
   <br>
