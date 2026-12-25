@@ -73,10 +73,10 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
 
     /**
      * Held whenever a page is open: rendering (main thread), content reading and search
-     * (background) share one renderer, which allows a single open page. Rendering never waits
-     * for it: when a background read holds it, the page is rendered on the next frame.
+     * (background) share one renderer, which allows a single open page. Fair, so the main
+     * thread gets the next turn instead of the background loop taking it again.
      */
-    private final ReentrantLock mSessionLock = new ReentrantLock();
+    private final ReentrantLock mSessionLock = new ReentrantLock(true);
     private final PdfContentManager mContentManager;
     private final PdfSearchController mSearch;
     @Nullable
@@ -864,10 +864,6 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
 
         public class ViewHolder extends RecyclerView.ViewHolder {
             private final PdfVisiblePage mVisiblePage = new PdfVisiblePage();
-            private final Runnable mRetryUpdate = this::retryUpdate;
-            private int mRenderedPosition = NO_POSITION;
-            private int mRetryPosition = NO_POSITION;
-            private float mRetryZoom;
             private ObservableZoom.ZoomChangeListener zoomListener;
             private int mPageWidth;
             private int mPageHeight;
@@ -929,36 +925,18 @@ public class PdfRendererRecyclerView extends RecyclerView implements PdfAccessib
                 return bitmap;
             }
 
+            /**
+             * Waits for the lock, for one background read at most: the list needs the page height
+             * before it lays out the next item, or it keeps adding empty pages to fill the screen.
+             */
             public void update(int position, float newZoom) {
-                itemView.removeCallbacks(mRetryUpdate);
-                if (!mSessionLock.tryLock()) {
-                    scheduleRetry(position, newZoom);
-                    return;
-                }
+                mSessionLock.lock();
                 try {
                     updateLocked(position, newZoom);
                 } finally {
                     mSessionLock.unlock();
                 }
-                mRenderedPosition = position;
                 mContentManager.request(position);
-            }
-
-            /** A background read holds the renderer for one page at most: try again next frame. */
-            private void scheduleRetry(int position, float newZoom) {
-                if (mRenderedPosition != position) {
-                    // A recycled holder still shows its previous page.
-                    getImageView().setImageDrawable(null);
-                }
-                mRetryPosition = position;
-                mRetryZoom = newZoom;
-                itemView.postOnAnimation(mRetryUpdate);
-            }
-
-            private void retryUpdate() {
-                if (getBindingAdapterPosition() == mRetryPosition) {
-                    update(mRetryPosition, mRetryZoom);
-                }
             }
 
             private void updateLocked(int position, float newZoom) {
